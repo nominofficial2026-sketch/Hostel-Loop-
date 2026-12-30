@@ -142,7 +142,7 @@ export async function createRuntime(overrides: { api?: SheetsApi; config?: Serve
     // Until the first administrator exists, print the one-time setup link in the server console.
     if (central.count("Staff") === 0 && config.installMode !== "live") {
       const { announceSetup } = await import("./setup");
-      announceSetup();
+      await announceSetup();
     }
   }
   return runtime;

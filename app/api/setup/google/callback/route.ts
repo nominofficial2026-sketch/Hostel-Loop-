@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { googleCallback, OAUTH_STATE_COOKIE, origin, requireSetupAccess } from "@/lib/server/setup";
+import { googleCallback, OAUTH_STATE_COOKIE, origin, plainGoogleError, requireSetupAccess } from "@/lib/server/setup";
 
 /** Google sends the admin back here with a one-time code; we swap it for long-term access. */
 export async function GET(req: NextRequest) {
@@ -19,6 +19,6 @@ export async function GET(req: NextRequest) {
     await googleCallback(req, code);
     return back("?google=connected");
   } catch (error) {
-    return back("?google=" + encodeURIComponent(error instanceof Error ? error.message : "Google sign-in failed."));
+    return back("?google=" + encodeURIComponent(plainGoogleError(error).message));
   }
 }

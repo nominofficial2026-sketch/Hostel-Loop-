@@ -1,7 +1,7 @@
 import "server-only";
 import path from "node:path";
 import { AppError } from "./errors";
-import { readInstall, type InstallMode } from "./install";
+import { appSecret, readInstall, type InstallMode } from "./install";
 import type { GoogleCredentials } from "./google-auth";
 
 export type StorageMode = "google" | "local";
@@ -62,7 +62,7 @@ export function getConfig(): ServerConfig {
   const storage = (process.env.HL_STORAGE ?? (setupOnly ? "local" : production || installed ? "google" : "local")) as StorageMode;
   if (storage !== "google" && storage !== "local") throw new AppError(500, "CONFIG_INVALID", "HL_STORAGE must be 'google' or 'local'.");
 
-  const sessionSecret = process.env.SESSION_SECRET ?? (production ? "" : "local-development-session-secret-not-for-production-use");
+  const sessionSecret = process.env.SESSION_SECRET ?? (production ? "" : appSecret());
   if (sessionSecret.length < 32) {
     throw new AppError(500, "CONFIG_INVALID", "SESSION_SECRET must be at least 32 characters.");
   }

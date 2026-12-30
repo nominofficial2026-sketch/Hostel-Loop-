@@ -1,10 +1,13 @@
 import "server-only";
+import http from "node:http";
 import os from "node:os";
+import type { AddressInfo } from "node:net";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { Readable } from "node:stream";
 import type { NextRequest } from "next/server";
 import { OAuth2Client } from "google-auth-library";
 import { drive as driveClient } from "@googleapis/drive";
+import { sheets as sheetsClient } from "@googleapis/sheets";
 import { AppError } from "./errors";
 import { getConfig, resetConfigForTests } from "./config";
 import { checkSetupCode, issueSetupCode, readInstall, updateInstall, type InstallConfig } from "./install";
@@ -14,8 +17,8 @@ import { getRuntime, restartRuntime } from "./runtime";
 /**
  * Guided setup — the server side of the wizard at /setup.
  *
- *   1. access   — the one-time link printed in the server console (only someone who can see the
- *                 server can begin setup); it sets a short-lived setup cookie.
+ *   1. access   — "Start" on the computer that runs the server (see `openLocalDoor`), or the
+ *                 one-time link printed in its console; it sets a short-lived setup cookie.
  *   2. google   — the admin pastes the Google app keys, then "Sign in with Google" (offline access,
  *                 drive.file scope: the app can only see files it creates).
  *   3. storage  — one click creates the Drive folder, private photo and archive folders and the
@@ -45,7 +48,7 @@ function hasSetupAccess(req: NextRequest): boolean {
 
 export function requireSetupAccess(req: NextRequest): void {
   if (readInstall().mode === "live") throw new AppError(409, "ALREADY_LIVE", "Hostel Loop is live. Setup is closed.", { retryable: false });
-  if (!hasSetupAccess(req)) throw new AppError(403, "SETUP_LINK_NEEDED", "Open the setup link shown in the server window to continue.", { retryable: false });
+  if (!hasSetupAccess(req)) throw new AppError(403, "SETUP_LINK_NEEDED", "Press Start on the computer that runs Hostel Loop.", { retryable: false });
 }
 
 export function enterWithCode(code: string | null): boolean {
@@ -83,6 +86,8 @@ export async function setupStatus(req: NextRequest) {
     step,
     access,
     adminExists,
+    // Only the computer running the server can reach this address.
+    start: !access && !adminExists && door.port ? `http://127.0.0.1:${door.port}/start` : undefined,
     // Details only for whoever opened the setup link.
     ...(access
       ? {
@@ -124,6 +129,8 @@ export async function googleCallback(req: NextRequest, code: string): Promise<vo
   const client = new OAuth2Client({ clientId: g.clientId, clientSecret: g.clientSecret, redirectUri: redirectUri(req) });
   const { tokens } = await client.getToken(code);
   if (!tokens.refresh_token) throw new AppError(400, "NO_REFRESH_TOKEN", "Google did not give long-term access. Remove Hostel Loop from your Google account's connected apps and try again.", { retryable: false });
+  // Google lets people untick single permissions on its page.
+  if (!(tokens.scope ?? "").split(" ").includes(DRIVE_SCOPE)) throw new AppError(400, "DRIVE_NOT_ALLOWED", "The Google Drive box was not ticked. Press the button again and tick every box Google shows.", { retryable: false });
   let email = "";
   if (tokens.id_token) {
     const ticket = await client.verifyIdToken({ idToken: tokens.id_token, audience: g.clientId });
@@ -133,6 +140,23 @@ export async function googleCallback(req: NextRequest, code: string): Promise<vo
 }
 
 // ---------------------------------------------------------------- step 3: storage
+
+const DRIVE_SCOPE = "https://www.googleapis.com/auth/drive.file";
+
+/** Turns Google's long English errors into the one thing to do. */
+export function plainGoogleError(error: unknown): AppError {
+  if (error instanceof AppError) return error;
+  const e = error as { message?: string; response?: { data?: unknown } };
+  const text = `${e?.message ?? ""} ${JSON.stringify(e?.response?.data ?? "")}`;
+  const stop = (code: string, message: string) => new AppError(409, code, message, { retryable: false });
+  if (/accessNotConfigured|SERVICE_DISABLED|has not been used in project|it is disabled/i.test(text))
+    return /sheets/i.test(text) ? stop("SHEETS_OFF", "Google Sheets is still turned off. Turn it on, wait one minute, then try again.") : stop("DRIVE_OFF", "Google Drive is still turned off. Turn it on, wait one minute, then try again.");
+  if (/invalid_client|unauthorized_client/i.test(text)) return stop("BAD_KEY", "Google does not know this key. Press “Change the key” and choose the key file again.");
+  if (/invalid_grant/i.test(text)) return stop("SIGN_IN_AGAIN", "Google's permission has ended. Sign in with Google again.");
+  if (/redirect_uri_mismatch/i.test(text)) return stop("BAD_ADDRESS", "The address in Google is different from this app's address. Press “Change the key” and paste the address again.");
+  if (/ENOTFOUND|ECONNRESET|ETIMEDOUT|EAI_AGAIN|network/i.test(text)) return new AppError(503, "NO_INTERNET", "Google could not be reached. Check the internet and try again.");
+  return new AppError(502, "GOOGLE_ERROR", "Google did not answer properly. Wait a minute and try again.");
+}
 
 const FOLDER = "application/vnd.google-apps.folder";
 const SHEET = "application/vnd.google-apps.spreadsheet";
@@ -147,7 +171,13 @@ export async function createStorage(): Promise<NonNullable<InstallConfig["storag
   const g = install.google;
   if (!g?.refreshToken) throw new AppError(409, "CONNECT_FIRST", "Sign in with Google first.", { retryable: false });
   const creds: GoogleCredentials = { kind: "oauth", clientId: g.clientId, clientSecret: g.clientSecret, refreshToken: g.refreshToken, email: g.email ?? "" };
-  const drive = driveClient({ version: "v3", auth: googleAuth(creds, OAUTH_SCOPES), timeout: 60_000 });
+  const auth = googleAuth(creds, OAUTH_SCOPES);
+  const drive = driveClient({ version: "v3", auth, timeout: 60_000 });
+  // Both services must answer before anything is made, so a refusal never leaves half a folder.
+  await drive.files.list({ pageSize: 1, fields: "files(id)" });
+  await sheetsClient({ version: "v4", auth, timeout: 60_000 }).spreadsheets.get({ spreadsheetId: "hostel-loop-check" }).catch((e: { status?: number; response?: { status?: number } }) => {
+    if ((e.response?.status ?? e.status) !== 404) throw e; // "no such sheet" means Sheets is on
+  });
   const make = async (name: string, mimeType: string, parent?: string) => {
     const res = await drive.files.create({ requestBody: { name, mimeType, ...(parent ? { parents: [parent] } : {}) }, fields: "id" });
     if (!res.data.id) throw new AppError(502, "DRIVE_CREATE_FAILED", `Google Drive did not create “${name}”.`);
@@ -220,11 +250,42 @@ export async function goLive(actorStaffId: string): Promise<{ branches: number; 
   return { branches, paused };
 }
 
-/** Printed at start-up while setup is not finished: the only way into the wizard. */
-export function announceSetup(): void {
+/** This process's setup code and the port of its "Start" door. Survives hot reloads. */
+const door = ((globalThis as { __hlSetupDoor?: { code?: string; port?: number } }).__hlSetupDoor ??= {});
+
+/**
+ * What the wizard's "Start" button opens: a listener on 127.0.0.1 that forwards to the setup link.
+ * The operating system only lets this computer reach it, so pressing Start proves the same thing
+ * as reading the console. Checking an IP header instead would not: anyone can type a header.
+ * Not opened online, where nobody sits at the server.
+ */
+async function openLocalDoor(appPort: number): Promise<void> {
+  if (door.port || process.env.HL_PUBLIC_URL || process.env.K_SERVICE) return;
+  const server = http.createServer((req, res) => {
+    const known = req.method === "GET" && req.url === "/start" && req.headers.host === `127.0.0.1:${door.port}`;
+    if (!known || !door.code) return void res.writeHead(404).end();
+    res.writeHead(302, { location: `http://localhost:${appPort}/api/setup/enter?code=${door.code}`, "cache-control": "no-store", "referrer-policy": "no-referrer" }).end();
+  });
+  // Waited for, so the very first page already has its Start button.
+  await new Promise<void>((ready) => {
+    server.on("error", () => ready()); // the printed link still works
+    server.listen(0, "127.0.0.1", () => {
+      door.port = (server.address() as AddressInfo).port;
+      ready();
+    });
+  });
+  server.unref();
+}
+
+/** At start-up while setup is not finished: prints the setup link and opens the local door. */
+export async function announceSetup(): Promise<void> {
+  // The server restarts itself during setup (new spreadsheets). A new code would lock the admin out.
+  if (door.code && checkSetupCode(door.code)) return;
   const code = issueSetupCode();
+  door.code = code;
   const port = Number(process.env.PORT ?? 3000);
   const path = `/api/setup/enter?code=${code}`;
+  await openLocalDoor(port);
   // On Cloud Run set HL_PUBLIC_URL to the service address so the printed link is the real one.
   const base = (process.env.HL_PUBLIC_URL ?? "").replace(/\/$/, "") || `http://localhost:${port}`;
   const lines = ["", "┌──────────────────────────────────────────────────────────────┐", "│  HOSTEL LOOP — set up                                         │", "│  Open this link to begin (it works once, until setup is done): │", "└──────────────────────────────────────────────────────────────┘", `   ${base}${path}`, ""];

@@ -1,13 +1,13 @@
 import { expect, test, type Page } from "@playwright/test";
+import { pinProblems } from "../../lib/shared/pin";
 import { op, shot } from "./helpers";
 
 /**
- * The real first day: a server that knows nothing. Set-up, floors, student list, staff, first
- * entries. Needs a server on an EMPTY data folder and the link it printed: E2E_SETUP_LINK.
+ * The real first day: a server that knows nothing. Set-up through the screens, floors, student
+ * list, staff, first entries. Needs a server on an EMPTY data folder; say so with E2E_EMPTY=1.
  */
-const LINK = process.env.E2E_SETUP_LINK ?? "";
 test.describe.configure({ mode: "serial" });
-test.skip(({ isMobile }) => !!isMobile || !LINK, "Runs once, on an empty server (E2E_SETUP_LINK).");
+test.skip(({ isMobile }) => !!isMobile || process.env.E2E_EMPTY !== "1", "Runs once, on an empty server (E2E_EMPTY=1).");
 
 const PAGES = ["/dashboard", "/laundry", "/laundry/cycles", "/laundry/lost", "/parcels", "/parcels?tab=collect", "/parcels/notice", "/transfers", "/pending", "/my-work", "/search", "/activity", "/account", "/admin/students", "/admin/staff", "/admin/settings", "/admin/reports", "/admin/audit", "/m/home", "/m/laundry", "/m/parcels", "/m/collect", "/m/register", "/m/profile"];
 const MADE_UP = /\bdemo\b|sample data|lorem|undefined|\bNaN\b|\[object|Invalid Date/i;
@@ -44,20 +44,88 @@ async function login(page: Page, login_id: string, code: string) {
   expect((await post(page, "/api/auth/login", { login_id, pin: code })).status).toBe(200);
 }
 
-test("set-up creates the administrator and nothing else", async ({ page }) => {
+test("set-up through the screens creates the administrator and nothing else", async ({ page }) => {
   await page.goto("/sign-in");
   const body = (p: string) => ({ branch_code: "BLR", branch_name: "Test Hostel", timezone: "Asia/Kolkata", login_id: "first.admin", display_name: "First Admin", pin: p });
-  expect((await post(page, "/api/setup", body("482915"))).status, "refused without the printed link").toBe(403);
+  expect((await post(page, "/api/setup", body("482915"))).status, "refused before Start is pressed").toBe(403);
 
-  await page.goto(LINK);
-  await expect(page).toHaveURL(/\/setup$/);
-  let made = 0;
-  for (let i = 0; i < 8 && made !== 200; i++) {
-    admin = { login_id: "first.admin", pin: pin() }; // weak PINs are refused, so try until one is accepted
-    made = (await post(page, "/api/setup", body(admin.pin))).status;
-  }
-  expect(made).toBe(200);
+  // Google cannot be reached from a test, so its answers are played here; the rest is the real server.
+  let step: string | null = null;
+  const file = (uri: string) => ({ name: "client_secret_1.json", mimeType: "application/json", buffer: Buffer.from(JSON.stringify({ web: { client_id: "123-abc.apps.googleusercontent.com", client_secret: "not-a-real-secret", redirect_uris: [uri] } })) });
+  await page.route("**/api/setup", async (route) => {
+    if (route.request().method() !== "GET" || !step) return route.fallback();
+    const real = await (await route.fetch()).json();
+    if (real.data.adminExists) step = "test";
+    await route.fulfill({ json: { ok: true, data: { ...real.data, step, google: { clientId: "x", email: "office@example.org", connected: true } } } });
+  });
+  await page.route("**/api/setup/google-app", (r) => { step = "connect"; return r.fulfill({ json: { ok: true, data: {} } }); });
+  await page.route("**/api/setup/storage", (r) => { step = "admin"; return r.fulfill({ json: { ok: true, data: {} } }); });
+  await page.context().route("https://console.cloud.google.com/**", (r) => r.fulfill({ body: "google" }));
+  const title = (t: string) => expect(page.getByRole("heading", { name: t, level: 2 })).toBeVisible();
+  const press = (name: string) => page.getByRole("button", { name, exact: true }).click();
+  const google = async (name = "Open Google") => {
+    const tab = page.context().waitForEvent("page");
+    await press(name);
+    await (await tab).close();
+    await press("I did it");
+  };
+
+  await page.goto("/");
+  await title("Let's get started");
+  await shot(page, "setup-1-start");
+  await page.getByRole("link", { name: "Start" }).click();
+  await title("Make a place in Google");
+  await expect(page).toHaveURL(/localhost:\d+\/setup$/);
+  await google();
+  await title("Turn on Google Drive");
+  await google();
+  await page.reload(); // the wizard remembers the card
+  await title("Turn on Google Sheets");
+  await google();
+  await page.getByRole("button", { name: /ends with @gmail.com/ }).click();
+  await title("Name the app");
+  await google();
+  await title("Keep it switched on");
+  await google();
+  await title("Make the key");
+  await shot(page, "setup-2-key");
+  await google("Copy and open Google");
+  await page.setInputFiles('input[type="file"]', file("http://localhost:1/wrong"));
+  await expect(page.getByText("The address was not pasted into this key")).toBeVisible();
+  await page.setInputFiles('input[type="file"]', file(`${new URL(page.url()).origin}/api/setup/google/callback`));
+  await title("Sign in with Google");
+  step = "storage";
+  await page.reload();
+  await title("Make my files");
+  await press("Make my files");
+
+  await title("What is your name?");
+  await page.getByLabel("Your name").fill("First Admin");
+  await press("Continue");
+  await expect(page.getByLabel("Letters, numbers and dots")).toHaveValue("first.admin");
+  await press("Continue");
+  await title("Choose a secret PIN");
+  await page.keyboard.type("123456");
+  await expect(page.getByText("Do not use digits in order")).toBeVisible();
+  let code = pin();
+  while (pinProblems(code, { loginId: "first.admin" }).length) code = pin();
+  admin = { login_id: "first.admin", pin: code };
+  await page.waitForTimeout(500);
+  await page.keyboard.type(code);
+  await title("Type it once more");
+  await page.waitForTimeout(500);
+  await page.keyboard.type(code);
+  await title("Name of the hostel");
+  await page.getByLabel("Hostel name").fill("Test Hostel");
+  await expect(page.getByLabel("Short code")).toHaveValue("TES");
+  await press("Continue");
+  await title("Are these times right?");
+  await shot(page, "setup-3-times");
+  await press("Yes, finish");
+  await title("It is ready");
+  await shot(page, "setup-4-ready");
   expect((await post(page, "/api/setup", body(admin.pin))).status, "set-up works once").toBe(409);
+  await page.unrouteAll({ behavior: "ignoreErrors" });
 
   await login(page, admin.login_id, admin.pin);
   await op(page, "staff.language", { language: "en" });

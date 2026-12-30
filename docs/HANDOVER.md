@@ -10,17 +10,17 @@ Where Hostel Loop stands, how to start with real records, and what is left. How 
 
 | Check, 30 December 2026 | Result |
 | --- | --- |
-| Automated tests, types, lint, production build | 90 of 90 pass, no errors |
-| First day on an empty install, in a browser | Pass: set-up, floors, student list, staff with temporary PINs, first laundry, all 24 pages for admin, warden and guard, no invented content |
+| Automated tests, types, lint, production build | 107 of 107 pass, no errors |
+| First day on an empty install, in a browser | Pass: set-up through the cards (Google played by a stand-in), floors, student list, staff with temporary PINs, first laundry, all 24 pages for admin, warden and guard, no invented content |
 | A full hostel day, in a browser | Pass: guard, warden, parcel room, student, laundry out and back, managers can only watch |
 | 120 staff working at once, 1 minute | 0 lost, 0 duplicated, 0 mismatched records (simulated Google speed and limits) |
 | Known package vulnerabilities (`npm audit --omit=dev`) | 0 |
 
 ## Start with real records
 
-1. Run `npm ci`, then `npm run dev:real` (settings are kept in `.hostel-loop/`, never in Git). To put it online, follow [DEPLOY-CLOUD-RUN.md](DEPLOY-CLOUD-RUN.md) instead.
-2. Open the set-up link printed in the server window. Only someone who can see that window can start.
-3. Follow the five steps with the **hostel's own Google account**. If Google shows the app as "Testing", press **Publish app**, or access ends after 7 days. An app marked "Internal" in the hostel's Google Workspace does not have this limit.
+1. Double-click `Start Hostel Loop.cmd`, or run `npm ci` and `npm run app` (settings are kept in `.hostel-loop/`, never in Git). To put it online, follow [DEPLOY-CLOUD-RUN.md](DEPLOY-CLOUD-RUN.md) instead.
+2. The browser opens. Press **Start**. This works only on the computer that runs the app.
+3. Follow the cards with the **hostel's own Google account**. Do not skip **Publish app**, or access ends after 7 days. An app marked "Internal" in the hostel's Google Workspace does not have this limit.
 4. Create the administrator. Choose a new PIN; do not reuse one that was shared in chat or used for testing.
 5. Practise for a few days with a few real people. This is saved in real spreadsheets, marked as practice.
 6. **Settings → Go live** (press and hold). Every branch gets new, empty spreadsheets. The practice ones are kept in Drive and renamed "(practice)". Staff made while practising are paused; the main administrators stay.

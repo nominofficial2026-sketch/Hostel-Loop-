@@ -51,7 +51,7 @@ If the answer is lost on the way back, the device sends the same `operation_id` 
 | Colours and themes | `app/globals.css` (base), `lib/shared/look.ts` (themes) |
 | Sidebar, header, lock screen | `components/shell/` |
 | Sign-in and opening animation | `components/features/sign-in/`, `components/brand/BlobCurtain.tsx` (opening, phone wave), `BlobOcean.tsx` with `lib/client/water.ts` (simulated ocean on tablet and desktop) |
-| Setup wizard | `components/features/setup/Setup.tsx`, `lib/server/setup.ts`, `lib/server/install.ts` |
+| Setup wizard | `components/features/setup/Setup.tsx` (one `case` per card), `lib/server/setup.ts`, `lib/server/install.ts` |
 | Clean-up (old photos, expired reports), hourly and also when the app is used | `lib/server/scheduler.ts` |
 
 ## 5. Adding a new action
@@ -95,6 +95,8 @@ Do not invent policy. Open questions and their safe defaults are in [DECISIONS.m
 - Check permissions, never role names. One exception: the top admin always has every permission, so nobody can be locked out.
 - PIN hashes live in a separate spreadsheet that staff never see.
 - Text is written to Sheets as plain strings, so `=FORMULA` typed by someone does nothing.
+- Setup can only be started on the computer that runs the server. The Start button opens a listener on `127.0.0.1` (`openLocalDoor`), which other devices cannot reach. Online, use the link in the server log.
+- Without `SESSION_SECRET`, each computer makes its own random `secret.key`. Losing it means doing setup again.
 - Offline data is encrypted per person and wiped at sign-out; unsent work is kept, still encrypted.
 - **Never commit** `.data/`, `.hostel-loop/`, `.env*`: they hold records, photos, sign-in details and Google keys.
 
@@ -133,7 +135,8 @@ Check at 390, 820, 1180, 1280, 1920 and 2560 px, in light and dark, before calli
 ```bash
 npm ci
 npm run dev          # starts empty, at the setup wizard (port 3000)
-npm run dev:real     # the real install, connected to Google (port 3300)
+npm run app          # the finished app, for everyday use on this computer (port 3300)
+npm run dev:real     # the same install with developer tools
 npm run dev:fresh    # an empty install in a throwaway folder (port 3200)
 npm run typecheck && npm run lint && npm test && npm run build
 ```
@@ -148,7 +151,7 @@ HL_STORAGE=local HL_LOCAL_DATA_DIR=.data-test HL_ALLOW_LOCAL_IN_PRODUCTION=1 npx
 E2E_BASE_URL=http://127.0.0.1:3100 npx playwright test day smoke --project=desktop
 ```
 
-`tests/e2e/first-day.spec.ts` needs the opposite: a server on an **empty** folder, and `E2E_SETUP_LINK` set to the path of the link that server printed.
+`tests/e2e/first-day.spec.ts` needs the opposite: a server on an **empty** folder, and `E2E_EMPTY=1`.
 
 ## 12. Old code
 

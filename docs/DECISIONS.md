@@ -128,3 +128,13 @@ n8n must not write into the spreadsheets directly: that skips the single writer,
 - Laundry and parcels have separate dashboards. Supervisor, in-charge and administrator see both but do no tasks.
 
 Assumed until the owner answers: parcel room staff may also receive a batch; the parcel room worker (not the warden) hands parcels to students; the printed list shows student names.
+
+## Set-up as cards (30 December 2026, evening)
+
+| Topic | Decision | Notes |
+| --- | --- | --- |
+| Starting set-up | A **Start** button that works only on the computer running the app; the printed link stays for servers online | The button opens a listener on `127.0.0.1`. An address in a request header can be faked, a loopback socket cannot be reached from outside |
+| Layout | One question per card, one big button, the sign-in page's look; the water rises with progress | Asked for by the owner: a child must be able to do it |
+| Google key | Choose the downloaded file; typing is the fallback | The file also shows whether the address was pasted correctly |
+| Local secret | Random per computer (`secret.key`) instead of one fixed value in the code | The repository is public, so the old value was known to anyone |
+| Language | Set-up is in English only | Done once by an administrator, next to Google's own pages |

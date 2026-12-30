@@ -8,6 +8,7 @@
   },
   "scripts": {
     "dev": "next dev -p 3000",
+    "app": "node scripts/run.mjs app",
     "dev:lan": "node scripts/run.mjs dev:lan",
     "dev:fresh": "node scripts/run.mjs dev:fresh",
     "dev:real": "node scripts/run.mjs dev:real",

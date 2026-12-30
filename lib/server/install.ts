@@ -46,21 +46,40 @@ export function installFilePath(): string {
   return path.join(dir(), "install.json");
 }
 
-function key(): Buffer {
-  const secret = process.env.SESSION_SECRET ?? "local-development-session-secret-not-for-production-use";
-  return scryptSync(secret, "hostel-loop/install-config/v1", 32);
+/**
+ * The secret behind sign-in cookies and install.json. SESSION_SECRET when set (always, online).
+ * Otherwise a random one made for this computer and kept beside install.json, never in Git.
+ */
+export function appSecret(): string {
+  if (process.env.SESSION_SECRET) return process.env.SESSION_SECRET;
+  const file = path.join(dir(), "secret.key");
+  try {
+    return fs.readFileSync(file, "utf8").trim();
+  } catch {
+    fs.mkdirSync(dir(), { recursive: true });
+    try {
+      fs.writeFileSync(file, randomBytes(32).toString("base64url"), { mode: 0o600, flag: "wx" });
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error; // another process made it first
+    }
+    return fs.readFileSync(file, "utf8").trim();
+  }
 }
+
+const keyFrom = (secret: string): Buffer => scryptSync(secret, "hostel-loop/install-config/v1", 32);
+/** Local installs made before 30 December 2026 all used this one; read once, then saved again. */
+const OLD_LOCAL_SECRET = "local-development-session-secret-not-for-production-use";
 
 function encrypt(obj: InstallConfig): string {
   const iv = randomBytes(12);
-  const c = createCipheriv("aes-256-gcm", key(), iv);
+  const c = createCipheriv("aes-256-gcm", keyFrom(appSecret()), iv);
   const data = Buffer.concat([c.update(JSON.stringify(obj), "utf8"), c.final()]);
   return JSON.stringify({ v: 1, iv: iv.toString("base64"), tag: c.getAuthTag().toString("base64"), data: data.toString("base64") });
 }
 
-function decrypt(text: string): InstallConfig {
+function decrypt(text: string, secret = appSecret()): InstallConfig {
   const box = JSON.parse(text) as { iv: string; tag: string; data: string };
-  const d = createDecipheriv("aes-256-gcm", key(), Buffer.from(box.iv, "base64"));
+  const d = createDecipheriv("aes-256-gcm", keyFrom(secret), Buffer.from(box.iv, "base64"));
   d.setAuthTag(Buffer.from(box.tag, "base64"));
   const plain = Buffer.concat([d.update(Buffer.from(box.data, "base64")), d.final()]).toString("utf8");
   return { ...EMPTY, ...(JSON.parse(plain) as InstallConfig) };
@@ -77,6 +96,13 @@ export function readInstall(): InstallConfig {
   try {
     cache = decrypt(fs.readFileSync(file, "utf8"));
   } catch {
+    if (!process.env.SESSION_SECRET) {
+      try {
+        return writeInstall(decrypt(fs.readFileSync(file, "utf8"), OLD_LOCAL_SECRET));
+      } catch {
+        /* not an old local install either */
+      }
+    }
     // Wrong SESSION_SECRET or a damaged file: refuse to guess; setup must be redone deliberately.
     throw new Error(`install.json could not be decrypted. SESSION_SECRET must match the one used during setup (${file}).`);
   }
