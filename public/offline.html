@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Offline · Hostel Loop</title>
+    <style>
+      :root { color-scheme: light; }
+      body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #f6f5f2; color: #111113; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; padding: 24px; }
+      .card { max-width: 420px; background: #fff; border: 1px solid #e6e4de; border-radius: 20px; padding: 28px; }
+      h1 { font-size: 20px; margin: 0 0 8px; letter-spacing: -0.02em; }
+      p { color: #6d6c66; line-height: 1.55; font-size: 15px; margin: 0 0 16px; }
+      button { height: 48px; padding: 0 22px; border-radius: 999px; border: 0; background: #141416; color: #fff; font-weight: 600; font-size: 15px; }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <h1>You are offline</h1>
+      <p>This page has not been opened on this device before, so it cannot be shown without a connection. Work you already saved on this device is kept and will sync when you are back online.</p>
+      <button onclick="location.reload()">Try again</button>
+    </div>
+  </body>
+</html>

@@ -1,0 +1,194 @@
+{
+  "run_at": "2026-12-26T15:28:07.695Z",
+  "environment": "Local Node server (next start, production build) with in-memory Sheets fake + simulated Google latency and per-user quota (60 reads/min, 60 writes/min). NOT a live Google Sheets measurement.",
+  "virtual_staff": 120,
+  "duration_seconds": 267,
+  "total_requests": 4818,
+  "error_responses": 457,
+  "endpoints": {
+    "login": {
+      "requests": 121,
+      "p50": 2571,
+      "p95": 3155,
+      "p99": 3156,
+      "max": 3156,
+      "outcomes": {
+        "ok": 121
+      }
+    },
+    "laundry.cycle.open": {
+      "requests": 1,
+      "p50": 785,
+      "p95": 785,
+      "p99": 785,
+      "max": 785,
+      "outcomes": {
+        "applied": 1
+      }
+    },
+    "read.dashboard": {
+      "requests": 990,
+      "p50": 21,
+      "p95": 552,
+      "p99": 609,
+      "max": 626,
+      "outcomes": {
+        "ok": 990
+      }
+    },
+    "read.transfers": {
+      "requests": 974,
+      "p50": 20,
+      "p95": 35,
+      "p99": 579,
+      "max": 619,
+      "outcomes": {
+        "ok": 974
+      }
+    },
+    "photo.upload": {
+      "requests": 707,
+      "p50": 17,
+      "p95": 528,
+      "p99": 658,
+      "max": 691,
+      "outcomes": {
+        "ok": 707
+      }
+    },
+    "laundry.intake": {
+      "requests": 80,
+      "p50": 833,
+      "p95": 1142,
+      "p99": 1197,
+      "max": 1197,
+      "outcomes": {
+        "applied": 80
+      }
+    },
+    "laundry.intake.replay": {
+      "requests": 7,
+      "p50": 11,
+      "p95": 16,
+      "p99": 16,
+      "max": 16,
+      "outcomes": {
+        "replayed": 7
+      }
+    },
+    "parcel.register": {
+      "requests": 707,
+      "p50": 1562,
+      "p95": 2874,
+      "p99": 3282,
+      "max": 3545,
+      "outcomes": {
+        "applied": 707
+      }
+    },
+    "laundry.race": {
+      "requests": 8,
+      "p50": 643,
+      "p95": 855,
+      "p99": 855,
+      "max": 855,
+      "outcomes": {
+        "applied": 8
+      }
+    },
+    "laundry.return": {
+      "requests": 80,
+      "p50": 1553,
+      "p95": 2315,
+      "p99": 3546,
+      "max": 3546,
+      "outcomes": {
+        "applied": 80
+      }
+    },
+    "parcel.batch.create": {
+      "requests": 360,
+      "p50": 1652,
+      "p95": 2939,
+      "p99": 3346,
+      "max": 3565,
+      "outcomes": {
+        "applied": 360
+      }
+    },
+    "parcel.batch.accept": {
+      "requests": 782,
+      "p50": 1642,
+      "p95": 2771,
+      "p99": 3336,
+      "max": 3513,
+      "outcomes": {
+        "applied": 325,
+        "BATCH_CLOSED": 457
+      }
+    },
+    "read.system": {
+      "requests": 1,
+      "p50": 7,
+      "p95": 7,
+      "p99": 7,
+      "max": 7,
+      "outcomes": {
+        "ok": 1
+      }
+    }
+  },
+  "expected": {
+    "intakeAccepted": 320,
+    "returnsAccepted": 319,
+    "parcelsRegistered": 707,
+    "batchesAccepted": 325,
+    "raceAttempts": 8
+  },
+  "integrity": {
+    "persisted_intake_rows": 320,
+    "server_reported_intake_accepted": 320,
+    "lost_intake_rows": 0,
+    "duplicate_intake_per_member": 0,
+    "persisted_returns": 319,
+    "server_reported_returns_accepted": 319,
+    "duplicate_returns": 0,
+    "returns_not_matching_intake": 0,
+    "persisted_parcels": 707,
+    "server_reported_parcels": 707,
+    "duplicate_parcel_ids": 0,
+    "duplicate_receipts": 0,
+    "race_attempts_on_one_student": 8,
+    "race_winners_recorded": 1
+  },
+  "sheets_api": {
+    "reads": 28,
+    "writes": 232,
+    "quota429": 0,
+    "uncertainWrites": 0,
+    "p50_ms": 461,
+    "p95_ms": 614,
+    "p99_ms": 635,
+    "localThrottleWaitMs": 103335
+  },
+  "writers": [
+    {
+      "name": "central",
+      "commits": 7,
+      "jobsCommitted": 123,
+      "jobsRejected": 0,
+      "maxBatch": 43,
+      "maxQueueDepth": 43,
+      "waitP95_ms": 1213
+    },
+    {
+      "name": "br_blr",
+      "commits": 199,
+      "jobsCommitted": 1563,
+      "jobsRejected": 457,
+      "maxBatch": 40,
+      "maxQueueDepth": 40,
+      "waitP95_ms": 2718
+    }
+  ]
+}

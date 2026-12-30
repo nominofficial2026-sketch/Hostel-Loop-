@@ -1,0 +1,15 @@
+node_modules
+.next
+.next-fresh
+.data
+.hostel-loop
+.next-real
+.next-build
+_legacy
+.git
+.claude
+test-results
+playwright-report
+*.log
+.env*
+!.env.example

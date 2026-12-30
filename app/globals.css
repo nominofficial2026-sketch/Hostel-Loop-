@@ -1,0 +1,378 @@
+@import "tailwindcss";
+
+/*
+ * HOSTEL LOOP design system — minimal: oversized regular-weight words on a warm grey grid.
+ *  · Warm grey canvas #e5e4e0, ivory panels #f1f0ec, charcoal ink #1d1d1d.
+ *  · Edges are rgba(111,111,111,.2) hairlines; no drop shadows on cards.
+ *  · Display type is regular-weight (400) uppercase grotesk; scale, not boldness, makes drama.
+ *  · Minimal: fonts and grid taken from the studies; colour only for status signals.
+ *  · Radii: 9.5px panels/media · 6.5px outline labels · full capsules for actions.
+ *  · Light is the design; a manual dark mode (data-theme="dark") is kept for night shifts.
+ * Token names follow the shadcn convention so the coss ui primitives inherit them.
+ */
+:root {
+  color-scheme: light;
+  --background: #e5e4e0;
+  --foreground: #1d1d1d;
+  --card: #faf9f6;
+  --card-foreground: #1d1d1d;
+  --popover: #faf9f6;
+  --popover-foreground: #1d1d1d;
+  --primary: #1d1d1d;
+  --primary-foreground: #f1f0ec;
+  --secondary: rgba(111, 111, 111, 0.12);
+  --secondary-foreground: #1d1d1d;
+  --muted: rgba(111, 111, 111, 0.09);
+  /* Both greys carry text, so both stay above 4.5:1 on canvas and card (see mobile/DESIGN-AUDIT.md). */
+  --muted-foreground: rgba(29, 29, 29, 0.72);
+  --faint: rgba(29, 29, 29, 0.65);
+  --accent: rgba(111, 111, 111, 0.12);
+  --accent-foreground: #1d1d1d;
+  --border: rgba(111, 111, 111, 0.2);
+  --border-strong: rgba(111, 111, 111, 0.36);
+  --input: rgba(111, 111, 111, 0.28);
+  --ring: #1d1d1d;
+  --feature: #1d1d1d;
+  --feature-foreground: #f1f0ec;
+  --success: #1b7347;
+  --success-soft: rgba(27, 115, 71, 0.12);
+  --warning: #8f5408;
+  --warning-soft: rgba(143, 84, 8, 0.12);
+  --destructive: #ad2a1f;
+  --destructive-foreground: #ad2a1f;
+  --danger-soft: rgba(173, 42, 31, 0.1);
+  --info: #1d1d1d;
+  --info-soft: rgba(111, 111, 111, 0.12);
+  --chrome: rgba(229, 228, 224, 0.8);
+  --radius: 0.594rem;
+  --live: #1fbf5b;
+  /* The one accent: the blob blue. Active/selected states, focus, progress, today. */
+  --brand: #0400ff;
+  --brand-grid: #0000a0;
+  --brand-foreground: #ffffff;
+  --brand-soft: color-mix(in srgb, var(--brand) 9%, transparent);
+  --gauge-off: #d5d3cd;
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --brand: #5b63ff;
+  --brand-soft: color-mix(in srgb, var(--brand) 18%, transparent);
+  --gauge-off: #2a2a2d;
+  --background: #0b0b0c;
+  --foreground: #f2f1ed;
+  --card: #151517;
+  --card-foreground: #f2f1ed;
+  --popover: #1c1c1f;
+  --popover-foreground: #f2f1ed;
+  --primary: #f2f1ed;
+  --primary-foreground: #0b0b0c;
+  --secondary: rgba(242, 241, 237, 0.08);
+  --secondary-foreground: #f2f1ed;
+  --muted: rgba(242, 241, 237, 0.055);
+  --muted-foreground: rgba(242, 241, 237, 0.6);
+  --faint: rgba(242, 241, 237, 0.4);
+  --accent: rgba(242, 241, 237, 0.08);
+  --accent-foreground: #f2f1ed;
+  --border: rgba(242, 241, 237, 0.09);
+  --border-strong: rgba(242, 241, 237, 0.18);
+  --input: rgba(242, 241, 237, 0.14);
+  --ring: #f2f1ed;
+  --feature: #232326;
+  --feature-foreground: #f2f1ed;
+  --success: #4cc38a;
+  --success-soft: rgba(76, 195, 138, 0.13);
+  --warning: #e5a54b;
+  --warning-soft: rgba(229, 165, 75, 0.13);
+  --destructive: #ff6b5e;
+  --destructive-foreground: #ff6b5e;
+  --danger-soft: rgba(255, 107, 94, 0.12);
+  --info: #f2f1ed;
+  --info-soft: rgba(242, 241, 237, 0.08);
+  --chrome: rgba(11, 11, 12, 0.8);
+}
+
+@theme inline {
+  --font-sans: var(--font-geist), var(--font-kannada), var(--font-devanagari), ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: var(--font-oswald), var(--font-kannada), var(--font-devanagari), "Arial Narrow", sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, "SF Mono", Menlo, monospace;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-faint: var(--faint);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-brand: var(--brand);
+  --color-brand-foreground: var(--brand-foreground);
+  --color-brand-soft: var(--brand-soft);
+  --color-feature: var(--feature);
+  --color-feature-foreground: var(--feature-foreground);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-warning: var(--warning);
+  --color-warning-soft: var(--warning-soft);
+  --color-info: var(--info);
+  --color-info-soft: var(--info-soft);
+  --color-danger-soft: var(--danger-soft);
+  --color-chrome: var(--chrome);
+  --radius-sm: 0.406rem;
+  --radius-md: 0.594rem;
+  --radius-lg: 0.594rem;
+  --radius-xl: 0.594rem;
+  --radius-2xl: 1.906rem;
+  --animate-toast-success-odd: toast-pop 0.32s cubic-bezier(0.5, 1, 0.89, 1);
+  --animate-toast-success-even: toast-pop 0.32s cubic-bezier(0.5, 1, 0.89, 1);
+  --animate-toast-error-odd: toast-shake 0.28s cubic-bezier(0.5, 1, 0.89, 1);
+  --animate-toast-error-even: toast-shake 0.28s cubic-bezier(0.5, 1, 0.89, 1);
+}
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+@keyframes toast-pop {
+  0% { scale: 1; }
+  30% { scale: 1.025; }
+  60% { scale: 0.99; }
+  100% { scale: 1; }
+}
+@keyframes toast-shake {
+  0% { translate: 0 0; }
+  25% { translate: -3px 0; }
+  50% { translate: 3px 0; }
+  75% { translate: -3px 0; }
+  100% { translate: 0 0; }
+}
+
+/* In the base layer so that border utilities (selected = brand) can override it. */
+@layer base {
+  * {
+    -webkit-tap-highlight-color: transparent;
+    border-color: var(--border);
+  }
+}
+
+html {
+  background: var(--background);
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  font-feature-settings: "cv05", "cv08", "ss03";
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  overscroll-behavior-y: none;
+}
+
+/* Large bare fields show focus on their panel, not as a second box inside it. */
+input.bg-transparent:focus-visible { outline: none; }
+
+/* Selected text: ink on solid pale blue, readable on every surface. The Staff ID field draws its
+   letters over the real input, so its own selection stays transparent. */
+::selection {
+  background: #c4c3ff;
+  color: #1d1d1d;
+}
+#login::selection { color: transparent; }
+/* Browser-filled fields keep our colours */
+input:-webkit-autofill, input:-webkit-autofill:focus { -webkit-text-fill-color: var(--foreground); box-shadow: inset 0 0 0 99px var(--background); caret-color: var(--foreground); }
+#login:-webkit-autofill, #login:-webkit-autofill:focus { -webkit-text-fill-color: transparent; }
+
+:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+/* ---------- Type ---------- */
+/* Display: regular weight, uppercase, line-height 1, normal tracking (scaled for app screens). */
+.t-title { font-family: var(--font-display); font-size: clamp(1.5rem, 1rem + 2.2vw, 3.1rem); line-height: 1; letter-spacing: 0; font-weight: 400; text-transform: uppercase; text-wrap: balance; }
+.t-headline { font-family: var(--font-display); font-size: 1.2rem; line-height: 1.1; font-weight: 400; text-transform: uppercase; }
+.t-label { font-size: 0.75rem; line-height: 1; letter-spacing: 0.08em; text-transform: uppercase; font-weight: 400; color: var(--muted-foreground); }
+.num { font-variant-numeric: tabular-nums; font-feature-settings: "tnum", "cv05"; letter-spacing: -0.02em; }
+.mono { font-family: var(--font-mono); letter-spacing: -0.01em; }
+
+/* ---------- Surfaces ---------- */
+.surface, .hl-card { background: var(--card); border: 1px solid var(--border); border-radius: 1.5rem; }
+.hl-feature { background: var(--feature); color: var(--feature-foreground); border-radius: 1.5rem; }
+.chrome { background: var(--chrome); -webkit-backdrop-filter: saturate(1.4) blur(18px); backdrop-filter: saturate(1.4) blur(18px); }
+/* Outline label: small uppercase tag with an ink edge (gallery notation). */
+.outline-label { display: inline-flex; align-items: center; gap: 0.35rem; border: 1px solid currentColor; border-radius: 0.406rem; padding: 0.19rem 0.38rem; font-size: 0.72rem; line-height: 1; letter-spacing: 0.05em; text-transform: uppercase; }
+
+/* ---------- Capsule action with rolling label ---------- */
+/* 1.5em fits descenders and Kannada/Hindi vowel signs without clipping */
+.capsule-roll { display: inline-grid; overflow: hidden; height: 1.5em; line-height: 1.5; }
+.capsule-roll > span { grid-area: 1 / 1; transition: transform 0.6s cubic-bezier(0.165, 0.84, 0.44, 1); }
+.capsule-roll > span + span { transform: translateY(110%); }
+.group:hover .capsule-roll > span:first-child, .group:focus-visible .capsule-roll > span:first-child { transform: translateY(-110%); }
+.group:hover .capsule-roll > span + span, .group:focus-visible .capsule-roll > span + span { transform: translateY(0); }
+
+/* ---------- Mechanical notation + monumental numerals (Shopify study) ---------- */
+/* Values only (times, dates, IDs, counts) - never labels. */
+.t-meta { font-family: var(--font-mono); font-size: 0.75rem; line-height: 1.2; letter-spacing: 0.01em; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+/* Small uppercase sans label with positive tracking. */
+.t-cap { font-size: 0.6875rem; line-height: 1.2; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted-foreground); }
+.font-display { font-family: var(--font-display); }
+@keyframes live-pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--live) 55%, transparent); } 70% { box-shadow: 0 0 0 7px transparent; } 100% { box-shadow: 0 0 0 0 transparent; } }
+.live-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--live); animation: live-pulse 2.4s ease-out infinite; flex: none; }
+.live-dot--off { background: var(--faint); animation: none; }
+.live-dot--warn { background: var(--warning); }
+.live-dot--bad { background: var(--destructive); animation: none; }
+/* Ledger rows */
+.ledger > * + * { border-top: 1px solid var(--border); }
+
+
+/* ---------- Forms ---------- */
+.hl-input {
+  min-height: 3rem;
+  width: 100%;
+  border-radius: 0.594rem;
+  border: 1px solid var(--input);
+  background: var(--card);
+  padding: 0.65rem 0.95rem;
+  font-size: 1rem;
+  color: var(--foreground);
+  transition: border-color 140ms ease, box-shadow 140ms ease;
+}
+.hl-input::placeholder { color: var(--faint); }
+.hl-input:hover { border-color: var(--border-strong); }
+.hl-input:focus { border-color: var(--ring); box-shadow: 0 0 0 3px var(--secondary); outline: none; }
+.hl-input[aria-invalid="true"] { border-color: var(--destructive); }
+.hl-input:disabled { opacity: 0.55; }
+select.hl-input {
+  appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position: calc(100% - 1.15rem) 1.35rem, calc(100% - 0.85rem) 1.35rem;
+  background-size: 0.3rem 0.3rem, 0.3rem 0.3rem;
+  background-repeat: no-repeat;
+  padding-right: 2.4rem;
+}
+.hl-label { display: block; margin-bottom: 0.5rem; font-size: 0.6875rem; font-weight: 400; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted-foreground); }
+.hl-display { font-family: var(--font-display); font-weight: 400; font-variant-numeric: tabular-nums; letter-spacing: 0; line-height: 1; }
+
+/* ---------- Tables (admin) ---------- */
+.hl-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 0.875rem; }
+.hl-table thead th { padding: 0.7rem 1rem; text-align: left; font-size: 0.7125rem; font-weight: 400; letter-spacing: 0.05em; text-transform: uppercase; color: var(--faint); border-bottom: 1px solid var(--border); white-space: nowrap; }
+.hl-table tbody td { padding: 0.85rem 1rem; border-bottom: 1px solid var(--border); vertical-align: middle; }
+.hl-table tbody tr:last-child td { border-bottom: none; }
+.hl-table tbody tr:hover td { background: var(--muted); }
+
+/* ---------- Layout helpers ---------- */
+.safe-b { padding-bottom: env(safe-area-inset-bottom); }
+.safe-t { padding-top: env(safe-area-inset-top); }
+.pb-tabbar { padding-bottom: calc(5.5rem + env(safe-area-inset-bottom)); }
+@media (min-width: 768px) { .pb-tabbar { padding-bottom: 3rem; } }
+
+/* ---------- Motion (functional only) ---------- */
+@keyframes hl-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+.hl-fade-up { animation: hl-in 600ms cubic-bezier(0.165, 0.84, 0.44, 1) both; }
+@keyframes hl-shake { 0%, 100% { transform: translateX(0); } 20%, 60% { transform: translateX(-8px); } 40%, 80% { transform: translateX(8px); } }
+.hl-shake { animation: hl-shake 360ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.001ms !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; scroll-behavior: auto !important; }
+}
+
+/* On dark, coloured text and icons are lifted so they read easily; white discs keep the full colour. */
+:root[data-theme="dark"] .text-brand:not(.bg-white, .bg-brand-foreground) { color: color-mix(in srgb, var(--brand) 60%, #fff); }
+
+/* The person's own choices (My profile): plain titles use the text font; calm stops movement. */
+:root[data-titles="plain"] { --font-oswald: var(--font-geist); }
+:root[data-titles="plain"] .font-display { font-weight: 600; letter-spacing: -0.03em; }
+:root[data-motion="calm"] :is(*, *::before, *::after) { animation-duration: 0.001ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; transition-duration: 0.001ms !important; }
+
+@media print {
+  .hl-no-print { display: none !important; }
+  body { background: #fff; color: #000; }
+}
+
+/* ---------- Desktop: work screens use the whole window ---------- */
+/* `fill` goes on every box between the page and the panel that should grow. Below 1280px it does
+   nothing. Taller windows also get taller keys, so the keypad never looks lost. */
+@media (min-width: 1280px) {
+  .fill { flex: 1 0 auto; display: flex; flex-direction: column; }
+}
+@media (min-width: 1280px) and (min-height: 900px) {
+  .kp button { height: clamp(60px, 7.2dvh, 92px); border-radius: 20px; font-size: clamp(20px, 2.4dvh, 30px); }
+}
+
+/* ---------- App opening ---------- */
+/* The logo draws itself once: line by line, then it stays. */
+@keyframes logo-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+.logo-draw { stroke-dasharray: 1; animation: logo-draw 0.75s cubic-bezier(0.65, 0, 0.35, 1) both; }
+@keyframes boot-leave { to { opacity: 0; transform: scale(1.03); } }
+.boot-leave { animation: boot-leave 0.4s cubic-bezier(0.32, 0.72, 0, 1) forwards; }
+:root[data-booted] .boot-splash { display: none; }
+@media (prefers-reduced-motion: reduce) { .boot-splash { display: none; } }
+
+/* transform + opacity only: anything else (blur, clip-path) repaints every frame and stutters on tablets */
+@keyframes stage-in { from { opacity: 0; transform: translate3d(0, 20px, 0); } to { opacity: 1; transform: none; } }
+.stage-in { animation: stage-in 0.6s cubic-bezier(0.32, 0.72, 0, 1) both; }
+
+/* ---------- Sign-in card: cinematic arrival ---------- */
+@keyframes card-cine { from { opacity: 0; transform: translate3d(0, 72px, 0) scale(0.96); } to { opacity: 1; transform: none; } }
+@keyframes card-cine-body { from { opacity: 0; transform: translate3d(0, 14px, 0); } to { opacity: 1; transform: none; } }
+.card-cine { animation: card-cine 0.9s cubic-bezier(0.32, 0.72, 0, 1) both; will-change: transform, opacity; }
+.card-cine .card-cine-body > * { animation: card-cine-body 0.7s cubic-bezier(0.32, 0.72, 0, 1) 0.25s both; }
+
+/* Sign-in card: a sheet on a higher plane (hairline + near and far shadow). */
+.signin-card { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.55), 0 1px 2px rgba(29, 29, 29, 0.06), 0 24px 48px -24px rgba(29, 29, 29, 0.28), 0 80px 120px -60px rgba(29, 29, 29, 0.3); }
+:root[data-theme="dark"] .signin-card { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 24px 48px -24px rgba(0, 0, 0, 0.6), 0 80px 120px -60px rgba(0, 0, 0, 0.7); }
+
+/* Typed letters spring in one by one in the Staff ID field. */
+@keyframes type-char { from { opacity: 0; transform: translate3d(0, 0.35em, 0) scale(0.92); } to { opacity: 1; transform: none; } }
+.type-char { animation: type-char 0.26s cubic-bezier(0.23, 1, 0.32, 1) both; }
+
+/* ---------- After sign-in: blue covers, welcome, blue lifts off the first page ---------- */
+:root { --handoff-blue: #0400ff; --handoff-blue-deep: #0000a0; --handoff-blue-light: #6b6bff; }
+@keyframes handoff-fade { from { opacity: 0; transform: translate3d(0, 14px, 0); } to { opacity: 1; transform: none; } }
+.handoff-welcome { animation: handoff-fade 0.5s cubic-bezier(0.23, 1, 0.32, 1) both; }
+.handoff-line { animation: handoff-fade 0.6s cubic-bezier(0.23, 1, 0.32, 1) 0.55s both; }
+@keyframes loading-in { from { opacity: 0; } to { opacity: 1; } }
+.loading-in { animation: loading-in 0.25s ease 0.12s both; }
+/* The sign-in page's blue pixels as a surface. White text only. */
+.pixel-blue { background: linear-gradient(var(--brand-grid) 1px, transparent 1px) 0 0 / 14px 14px, linear-gradient(90deg, var(--brand-grid) 1px, transparent 1px) 0 0 / 14px 14px, var(--brand); }
+@keyframes handoff-progress { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+.handoff-progress { animation: handoff-progress 1.5s cubic-bezier(0.65, 0, 0.35, 1) 0.6s both; }
+@keyframes glyph-draw { to { stroke-dashoffset: 0; } }
+.glyph-draw { stroke-dasharray: 1; stroke-dashoffset: 1; animation: glyph-draw 0.7s cubic-bezier(0.65, 0, 0.35, 1) forwards; }
+@keyframes handoff-arrival { to { transform: translate3d(0, -100%, 0); } }
+.handoff-arrival { display: none; background: var(--handoff-blue); animation: handoff-arrival 0.9s cubic-bezier(0.77, 0, 0.175, 1) 0.2s forwards; }
+@media (prefers-reduced-motion: reduce) { .handoff-arrival { display: none; } }
+
+:root[data-handoff] .handoff-arrival { display: block; }
+@media (prefers-reduced-motion: reduce) { :root[data-handoff] .handoff-arrival { display: none; } }
+
+
+/* Keypad switching between letters and numbers: a quick slide so the change is noticed. */
+@keyframes keypad-swap { from { opacity: 0; transform: translate3d(0, 10px, 0); } to { opacity: 1; transform: none; } }
+.keypad-swap { animation: keypad-swap 0.22s cubic-bezier(0.23, 1, 0.32, 1) both; }
+
+/* Camera layer: cards rise in; the review photo arrives first, then the label text. */
+@keyframes cam-rise { from { opacity: 0; transform: translate3d(0, 18px, 0) scale(0.97); } to { opacity: 1; transform: none; } }
+.cam-card { animation: cam-rise 0.5s cubic-bezier(0.23, 1, 0.32, 1) 0.25s both; }
+.cam-shot { animation: cam-rise 0.5s cubic-bezier(0.23, 1, 0.32, 1) both; }
+.cam-read { animation: cam-rise 0.5s cubic-bezier(0.23, 1, 0.32, 1) 0.2s both; }
+@keyframes track-in { from { opacity: 0; transform: scale(1.06); } to { opacity: 1; transform: none; } }
+.track-frame { animation: track-in 0.3s ease-out both; }
+
+/* Landscape tablets: slightly lower keys so the main button stays on screen. */
+@media (min-width: 768px) and (max-height: 860px) { .kp button { height: 50px; } }
+/* Phone frame: keypad keys take a share of the screen height, so entry screens never scroll. */
+.m-fit .kp button { height: clamp(40px, 6.4dvh, 58px); border-radius: 16px; }
