@@ -65,7 +65,7 @@ export async function POST(req: NextRequest) {
       if (tx.all("Staff").length) throw new AppError(409, "ALREADY_SET_UP", "Setup is already complete.", { retryable: false });
       tx.insert("SchemaVersions", { version_id: newId("sv"), version: SCHEMA_VERSION, applied_at: now, applied_by: staffId, notes: "Initial setup" });
       tx.insert("Branches", { branch_id: branchId, branch_code: p.data.branch_code, branch_name: p.data.branch_name, city: "", timezone: p.data.timezone, workbook_id: workbookId, status: "active", created_at: now, created_by: staffId, updated_at: now });
-      for (const role of ROLES) if (!tx.get("RolePermissions", role)) tx.insert("RolePermissions", { role, permissions: DEFAULT_ROLE_PERMISSIONS[role].join(","), updated_at: now, updated_by: staffId });
+      for (const role of ROLES) if (!tx.get("RolePermissions", role)) tx.insert("RolePermissions", { role, permissions: DEFAULT_ROLE_PERMISSIONS[role].join(","), updated_at: now, updated_by: "setup" });
       tx.insert("Staff", { staff_id: staffId, login_id: p.data.login_id, display_name: p.data.display_name, email: "", branch_id: branchId, role: "central_super_admin", preferred_language: "", status: "active", auth_version: 1, failed_attempts: 0, must_change_password: "false", created_at: now, created_by: "setup", updated_at: now });
       // Collection schedule confirmed for Gurukul Bangalore (editable later in Branch Settings).
       const schedule: Record<string, string> = { parcel_transfer_cutoff: p.data.transfer_cutoff, parcel_collection_start: p.data.collection_start, parcel_collection_end: p.data.collection_end };

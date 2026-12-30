@@ -136,16 +136,6 @@ export async function createRuntime(overrides: { api?: SheetsApi; config?: Serve
     },
   };
 
-  if (config.seedDemo) {
-    try {
-      const { seedDemoData } = await import("./seed");
-      await seedDemoData(runtime);
-    } catch (error) {
-      // A half-started runtime must not keep renewing the writer lease (it would block the retry).
-      await lease.release();
-      throw error;
-    }
-  }
   if (!overrides.api) {
     const { startHousekeeping } = await import("./scheduler");
     startHousekeeping(runtime);

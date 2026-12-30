@@ -7,7 +7,7 @@
  * `id` column (stable prefixed IDs), never by row numbers.
  */
 
-export const SCHEMA_VERSION = "3.3.0";
+export const SCHEMA_VERSION = "3.4.0";
 
 type TabMode = "append_only" | "mutable" | "key_value";
 
@@ -115,6 +115,7 @@ const BRANCH_TABS: readonly TabDef[] = [
     columns: [
       "batch_id", "origin_location", "destination", "parcel_ids", "outgoing_count", "created_at", "created_by",
       "receiving_count", "received_at", "received_by", "status", "attempts", "note", "updated_at", "version",
+      "carrier_staff", "carried_at", "batch_no",
     ],
   },
   {
@@ -224,5 +225,10 @@ export const MIGRATIONS: Record<string, { to: string; kind: WorkbookKind; addTab
     { to: "3.3.0", kind: "central", addTabs: [], addColumns: { Staff: ["appearance"] } },
     { to: "3.3.0", kind: "branch", addTabs: [], addColumns: {} },
     { to: "3.3.0", kind: "credentials", addTabs: [], addColumns: {} },
+  ],
+  "3.3.0": [
+    { to: "3.4.0", kind: "branch", addTabs: [], addColumns: { ParcelBatches: ["carrier_staff", "carried_at", "batch_no"] } },
+    { to: "3.4.0", kind: "central", addTabs: [], addColumns: {} },
+    { to: "3.4.0", kind: "credentials", addTabs: [], addColumns: {} },
   ],
 };

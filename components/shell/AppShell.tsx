@@ -246,7 +246,7 @@ function Sidebar() {
   const { items, isActive } = useNav();
   const groups = ["overview", "operations", "records", "management"] as const;
   return (
-    <aside className="sticky top-0 hidden h-dvh w-[284px] shrink-0 p-3 pr-0 xl:flex">
+    <aside className="hl-no-print sticky top-0 hidden h-dvh w-[284px] shrink-0 p-3 pr-0 xl:flex">
       <div className="flex w-full flex-col rounded-[28px] border border-border bg-card p-3">
         <Link href="/dashboard" className="mb-4 px-3 pt-3 [@media(min-height:900px)]:mb-7" aria-label="Hostel Loop home">
           <LogoWithName />
@@ -297,7 +297,7 @@ function Rail() {
   const { t, signOut } = useSession();
   const { sorted, isActive } = useNav();
   return (
-    <aside className="sticky top-0 hidden h-dvh w-[92px] shrink-0 flex-col items-center border-r border-border py-4 md:flex xl:hidden">
+    <aside className="hl-no-print sticky top-0 hidden h-dvh w-[92px] shrink-0 flex-col items-center border-r border-border py-4 md:flex xl:hidden">
       <Link href="/dashboard" aria-label="Hostel Loop home" className="mb-5">
         <Logo size={38} />
       </Link>
@@ -331,7 +331,7 @@ function TabBar() {
   const tab = "relative flex flex-1 flex-col items-center justify-center gap-[4px] pt-2 pb-1.5 text-[9.5px] uppercase tracking-[0.03em]";
   return (
     <>
-      <nav aria-label="Main" className="chrome fixed inset-x-0 bottom-0 z-40 border-t border-border safe-b md:hidden">
+      <nav aria-label="Main" className="hl-no-print chrome fixed inset-x-0 bottom-0 z-40 border-t border-border safe-b md:hidden">
         <div className="mx-auto flex h-[60px] max-w-lg px-2">
           {primary.map((n) => {
             const active = isActive(n.href);
@@ -407,7 +407,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <Sidebar />
         <Rail />
         <div className="flex min-w-0 flex-1 flex-col">
-          <header className="chrome sticky top-0 z-30 border-b border-border safe-t xl:border-b-0">
+          <header className="hl-no-print chrome sticky top-0 z-30 border-b border-border safe-t xl:border-b-0">
             <div className="mx-auto flex h-14 w-full max-w-[1800px] items-center gap-1.5 px-4 sm:h-16 sm:gap-2 sm:px-6 xl:h-[68px] xl:px-8">
               <Link href="/dashboard" className="mr-1 md:hidden" aria-label="Hostel Loop home">
                 <Logo size={30} />

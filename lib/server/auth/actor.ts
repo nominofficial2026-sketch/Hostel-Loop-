@@ -27,10 +27,13 @@ export interface Actor {
 }
 
 export function rolePermissions(runtime: Runtime, role: Role): Permission[] {
-  // The top admin can always do everything: a stored list would miss abilities added by an update,
+  // The top admin can always manage everything: a stored list would miss abilities added by an update,
   // and nobody would be left who could put them back.
   if (role === "central_super_admin") return DEFAULT_ROLE_PERMISSIONS[role];
   const row = runtime.central.get("RolePermissions", role);
+  // A list no person ever changed (written by set-up) follows the app's own defaults, so
+  // an update that moves a job from one role to another reaches branches that are already running.
+  if (!String(row?.updated_by ?? "").startsWith("stf_")) return DEFAULT_ROLE_PERMISSIONS[role];
   if (row && String(row.permissions ?? "").trim()) return parsePermissionList(row.permissions);
   return DEFAULT_ROLE_PERMISSIONS[role];
 }

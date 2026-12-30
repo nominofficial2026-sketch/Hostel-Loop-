@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { createHarness, expectError, type Harness } from "../helpers/harness";
 import { HANDLERS } from "@/lib/server/ops/registry";
 import { OPERATION_TYPES } from "@/lib/shared/validation";
-import { PERMISSIONS, ROLES } from "@/lib/shared/permissions";
+import { HANDS_ON, PERMISSIONS, ROLES } from "@/lib/shared/permissions";
 import { can, rolePermissions } from "@/lib/server/auth/actor";
 import { decodeSession, encodeSession, newSession, INACTIVITY_MS } from "@/lib/server/auth/session";
 import { hashPassword, verifyPassword } from "@/lib/server/auth/password";
@@ -41,7 +41,7 @@ describe("role-based access (server-side)", () => {
 
 describe("branch isolation", () => {
   it("a browser-supplied branch ID is refused for branch-scoped staff (reads and writes)", async () => {
-    const mysOp = h.other.laundry_operator;
+    const mysOp = h.other.warden;
     await expectError(h.run(mysOp, "laundry.intake.submitRoom", { cycle_id: h.cycleId, floor_id: h.floorId, room: "101", entries: [{ entry_id: "a", member_id: "1001", count: 2 }] }, { branch_id: "br_blr" }), "BRANCH_FORBIDDEN");
     // Without the override the operation runs in the actor's own branch, where the BLR cycle does not exist.
     await expectError(h.run(mysOp, "laundry.intake.submitRoom", { cycle_id: h.cycleId, floor_id: h.floorId, room: "101", entries: [{ entry_id: "a", member_id: "1001", count: 2 }] }), "CYCLE_NOT_FOUND");
@@ -51,13 +51,27 @@ describe("branch isolation", () => {
 
   it("parcels of another branch cannot be found or collected", async () => {
     const reg = await h.run(h.actors.security_gate_operator, "parcel.register", { member_id: "1001", photo_ref: `local:${"d".repeat(32)}`, gate_location: "G" });
-    await expectError(h.run(h.other.security_gate_operator, "parcel.batch.create", { parcel_ids: [String(reg.result.parcel_id)], outgoing_count: 1 }), "PARCEL_NOT_FOUND");
+    await expectError(h.run(h.other.security_gate_operator, "parcel.batch.create", { parcel_ids: [String(reg.result.parcel_id)], outgoing_count: 1, carrier_staff_id: h.actors.warden.staffId }), "PARCEL_NOT_FOUND");
   });
 
   it("the top admin keeps every permission, whatever an older stored list says", async () => {
     await h.runtime.centralWriter.submit((tx) => tx.update("RolePermissions", "central_super_admin", { permissions: "dashboard.view" }));
-    expect(rolePermissions(h.runtime, "central_super_admin")).toEqual(Object.keys(PERMISSIONS));
+    expect(rolePermissions(h.runtime, "central_super_admin")).toEqual(Object.keys(PERMISSIONS).filter((p) => !(HANDS_ON as readonly string[]).includes(p)));
     await expectError(h.run(h.actors.central_super_admin, "rolePermissions.update", { role: "central_super_admin", permissions: ["dashboard.view"] }), "ALWAYS_EVERYTHING");
+  });
+
+  it("managers and laundry workers can watch but never record the work", async () => {
+    const entry = { cycle_id: h.cycleId, floor_id: h.floorId, room: "101", entries: [{ entry_id: "a", member_id: "1001", count: 2 }] };
+    for (const role of ["central_super_admin", "branch_admin", "hostel_supervisor", "laundry_supervisor", "laundry_operator", "parcel_room_operator"] as const) {
+      await expectError(h.run(h.actors[role], "laundry.intake.submitRoom", entry), "FORBIDDEN");
+      await expectError(h.run(h.actors[role], "parcel.register", { member_id: "1001", photo_ref: `local:${"f".repeat(32)}`, gate_location: "G" }), "FORBIDDEN");
+    }
+    const { dashboard } = await import("@/lib/server/queries");
+    const { store } = await h.runtime.branch("br_blr");
+    const boss = dashboard(h.runtime, store, h.actors.hostel_supervisor);
+    expect(boss.laundry && boss.parcels && boss.checks?.every((c) => c.count === 0)).toBe(true);
+    expect(dashboard(h.runtime, store, h.actors.laundry_operator).parcels).toBeNull();
+    expect(dashboard(h.runtime, store, h.actors.parcel_room_operator).laundry).toBeNull();
   });
 
   it("a branch admin cannot create staff in another branch or assign central roles", async () => {
@@ -99,7 +113,7 @@ describe("sessions and passwords", () => {
 
   it("must-change-password staff can do nothing but change it", async () => {
     const admin = h.actors.branch_admin;
-    const created = await h.run(admin, "staff.upsert", { login_id: "fresh.user", display_name: "F", branch_id: "br_blr", role: "laundry_operator", status: "active" });
+    const created = await h.run(admin, "staff.upsert", { login_id: "fresh.user", display_name: "F", branch_id: "br_blr", role: "warden", status: "active" });
     h.refreshActors();
     const { actorFromStaff } = await import("@/lib/server/auth/actor");
     const fresh = actorFromStaff(h.runtime, h.runtime.central.get("Staff", String(created.result.staff_id))!)!;
@@ -114,7 +128,7 @@ describe("sessions and passwords", () => {
 
 describe("audit trail", () => {
   it("every applied operation leaves an audit event and a receipt", async () => {
-    await h.run(h.actors.laundry_operator, "laundry.intake.submitRoom", { cycle_id: h.cycleId, floor_id: h.floorId, room: "101", entries: [{ entry_id: "a", member_id: "1001", count: 2 }] });
+    await h.run(h.actors.warden, "laundry.intake.submitRoom", { cycle_id: h.cycleId, floor_id: h.floorId, room: "101", entries: [{ entry_id: "a", member_id: "1001", count: 2 }] });
     await h.run(h.actors.security_gate_operator, "parcel.register", { member_id: "1001", photo_ref: `local:${"e".repeat(32)}`, gate_location: "G" });
     const { store } = await h.runtime.branch("br_blr");
     expect(store.all("OperationReceipts")).toHaveLength(2);

@@ -32,7 +32,7 @@ export function JobTile({ title, count, icon: Icon, onClick, i = 0 }: { title: s
 }
 
 /** A parcel as its photo. Tapping either opens it (`href`) or picks it (`onPick`, with a big tick). */
-export function ParcelTile({ p, href, onPick, on, note, action, i = 0 }: { p: ParcelRow; href?: string; onPick?: () => void; on?: boolean; note?: ReactNode; action?: ReactNode; i?: number }) {
+export function ParcelTile({ p, href, onPick, on, title, note, action, i = 0 }: { p: ParcelRow; title?: string; href?: string; onPick?: () => void; on?: boolean; note?: ReactNode; action?: ReactNode; i?: number }) {
   const body = (
     <>
       <span className="relative block aspect-[4/3] overflow-hidden rounded-[20px]">
@@ -44,7 +44,7 @@ export function ParcelTile({ p, href, onPick, on, note, action, i = 0 }: { p: Pa
         ) : null}
       </span>
       <span className="block px-1.5 pb-1 pt-3">
-        <span className="block truncate font-display text-[19px] md:text-[26px] leading-none">{p.unidentified ? `“${p.label_text}”` : p.recipient_member_id}</span>
+        <span className="block truncate font-display text-[19px] md:text-[26px] leading-none">{title ?? (p.unidentified ? `“${p.label_text}”` : p.recipient_member_id)}</span>
         <span className="mt-1.5 block truncate text-[14px] text-muted-foreground">{note ?? relative(p.received_at)}</span>
       </span>
     </>

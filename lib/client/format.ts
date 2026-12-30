@@ -24,6 +24,14 @@ export function formatDate(value: string | null | undefined): string {
 export function relative(value: string): string {
   const diff = Date.now() - Date.parse(value);
   if (!Number.isFinite(diff)) return "";
+  const lang = typeof document === "undefined" ? "en" : document.documentElement.lang;
+  if (lang === "kn" || lang === "hi") {
+    const min = Math.max(0, Math.round(diff / 60000));
+    const f = new Intl.RelativeTimeFormat(lang, { style: "short", numeric: min < 1 ? "auto" : "always" });
+    if (min < 1) return f.format(0, "second");
+    if (min < 60) return f.format(-min, "minute");
+    return min < 1410 ? f.format(-Math.round(min / 60), "hour") : f.format(-Math.round(min / 1440), "day");
+  }
   const m = Math.round(diff / 60000);
   if (m < 1) return "just now";
   if (m < 60) return `${m} min ago`;
@@ -46,7 +54,8 @@ export function actionLabel(action: string): string {
     "parcel.recipient_assigned": "Parcel owner found",
     "parcel.registered": "Parcel registered at gate",
     "parcel.recipient_corrected": "Parcel recipient corrected",
-    "parcel.batch.created": "Parcels sent to parcel room",
+    "parcel.batch.created": "Parcels given to warden",
+    "parcel.batch.carried": "Warden took parcels from gate",
     "parcel.batch.accepted": "Parcels received in parcel room",
     "parcel.batch.count_mismatch": "Parcel count did not match",
     "parcel.batch.cancelled": "Sending cancelled",

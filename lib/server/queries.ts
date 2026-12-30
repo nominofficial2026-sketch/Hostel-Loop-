@@ -6,7 +6,7 @@ import { ROLE_LABEL, type Permission } from "@/lib/shared/permissions";
 import { actorFromStaff, branchSettings, can, type Actor } from "./auth/actor";
 import type { Rec, WorkbookStore } from "./db/store";
 import type { Runtime } from "./runtime";
-import { scheduleFor } from "./domain/parcels";
+import { nextBatchNo, scheduleFor } from "./domain/parcels";
 import { listOf } from "./domain/common";
 import { num, str } from "./ops/types";
 import { AppError } from "./errors";
@@ -60,8 +60,9 @@ function laundryTotals(store: WorkbookStore, tz: string, today: string) {
     if (isToday(i.recorded_at, tz, today)) intakeToday += num(i.count);
     if (openIds.has(str(i.cycle_id))) {
       const r = returnsByIntake.get(str(i.intake_id));
-      if (!r || num(r.returned_count) !== num(i.count)) {
-        outstandingQty += num(i.count) - (r ? num(r.returned_count) : 0);
+      // Once a return is saved the work is done; clothes saved as missing have their own list.
+      if (!r) {
+        outstandingQty += num(i.count);
         outstandingStudents += 1;
       }
     }
@@ -104,8 +105,13 @@ export function pendingTasks(runtime: Runtime, store: WorkbookStore, actor: Acto
   const names = staffNames(runtime);
   const tasks: Array<{ kind: string; title: string; detail: string; href: string; at: string; tone: "warn" | "info" | "danger" }> = [];
   if (can(actor, "parcel.batch.accept")) {
-    for (const b of store.all("ParcelBatches").filter((b) => b.status === "pending" || b.status === "discrepancy")) {
+    for (const b of store.all("ParcelBatches").filter((b) => b.status === "carried" || b.status === "discrepancy" || (b.status === "pending" && !str(b.carrier_staff)))) {
       tasks.push({ kind: "batch", title: b.status === "discrepancy" ? "Count did not match — count again" : "Parcels arriving from the gate", detail: `${b.outgoing_count} parcel(s) from ${names.get(str(b.created_by)) ?? "gate"}`, href: `/transfers?batch=${b.batch_id}`, at: str(b.created_at), tone: b.status === "discrepancy" ? "danger" : "info" });
+    }
+  }
+  if (can(actor, "parcel.batch.carry")) {
+    for (const b of store.all("ParcelBatches").filter((b) => b.status === "pending" && b.carrier_staff === actor.staffId)) {
+      tasks.push({ kind: "carry", title: "Take parcels from the gate", detail: `${names.get(str(b.created_by)) ?? "The guard"} is waiting for you`, href: "/transfers", at: str(b.created_at), tone: "warn" });
     }
   }
   if (can(actor, "parcel.batch.create")) {
@@ -185,7 +191,67 @@ export function dashboard(runtime: Runtime, store: WorkbookStore, actor: Actor) 
     notifications: notificationsFor(store, actor).slice(0, 8),
     recent: activity(runtime, store, actor, { limit: 8 }),
     mine: myWorkToday(store, actor, tz, today),
+    missing: can(actor, "laundry.view", "laundry.return") ? missingClothes(store) : null,
+    waiting: can(actor, "parcel.view", "parcel.collect") ? parcelNotice(store, now).rows.filter((r) => r.ready).slice(0, 8) : null,
+    checks: can(actor, "reports.view") ? recordChecks(store).filter((c) => can(actor, c.area === "laundry" ? "laundry.view" : "parcel.view")) : null,
   };
+}
+
+/** Whose clothes are missing right now, newest first. Extra clothes are left out: nobody is short. */
+function missingClothes(store: WorkbookStore) {
+  const open = store.all("LostClothesReports").filter((r) => r.status === "open" && r.kind === "missing");
+  return {
+    students: new Set(open.map((r) => str(r.member_id))).size,
+    clothes: open.reduce((n, r) => n - num(r.difference), 0),
+    rows: open.slice(-6).reverse().map((r) => ({ id: str(r.report_id), member_id: str(r.member_id), room: str(r.room), count: -num(r.difference) })),
+  };
+}
+
+/** Parcels in the room with a known owner: what the printed notice shows, sorted so a student finds their own line fast. */
+export function parcelNotice(store: WorkbookStore, now = Date.now()) {
+  const students = new Map(store.all("Students").map((s) => [str(s.member_id), s]));
+  const rows = store
+    .all("Parcels")
+    .map((p) => ({ p, stage: parcelStage(p, now) }))
+    .filter(({ stage }) => stage === "ready" || stage === "awaiting_window")
+    .map(({ p, stage }) => {
+      const s = students.get(str(p.recipient_member_id));
+      return { parcel_id: str(p.parcel_id), member_id: str(p.recipient_member_id), name: str(s?.display_name), room: str(s?.room), ready: stage === "ready", available_from: str(p.available_from) };
+    })
+    .sort((a, b) => a.member_id.localeCompare(b.member_id, undefined, { numeric: true }) || a.parcel_id.localeCompare(b.parcel_id));
+  return { rows, generatedAt: new Date(now).toISOString() };
+}
+
+/**
+ * Do the saved records agree with each other? Every total on screen is added up from these rows,
+ * so a zero here means the totals can be trusted. It only reads; a person decides what to fix.
+ */
+export function recordChecks(store: WorkbookStore) {
+  const intakes = store.all("LaundryIntake").filter((i) => i.status === "active");
+  const intakeById = new Map(intakes.map((i) => [str(i.intake_id), i]));
+  const reported = new Set(store.all("LostClothesReports").map((r) => str(r.intake_id)));
+  const known = new Set(store.all("Students").map((s) => str(s.member_id)));
+  const parcels = store.all("Parcels");
+  const moved = new Set(store.all("ParcelCustodyEvents").map((e) => str(e.parcel_id)));
+  const collected = new Set(store.all("ParcelCollections").flatMap((c) => listOf(c.parcel_ids)));
+  const seen = new Set<string>();
+  const twice = intakes.filter((i) => {
+    const key = `${i.cycle_id}|${i.member_id}`;
+    if (seen.has(key)) return true;
+    seen.add(key);
+    return false;
+  });
+  const returns = store.all("LaundryReturns");
+  const check = (area: "laundry" | "parcels", key: string, bad: string[]) => ({ area, key, count: bad.length, examples: [...new Set(bad)].slice(0, 5) });
+  return [
+    check("laundry", "count", returns.filter((r) => { const i = intakeById.get(str(r.intake_id)); return i && num(i.count) !== num(r.returned_count) && !reported.has(str(r.intake_id)); }).map((r) => str(r.member_id))),
+    check("laundry", "noIntake", returns.filter((r) => !intakeById.has(str(r.intake_id))).map((r) => str(r.member_id))),
+    check("laundry", "twice", twice.map((i) => str(i.member_id))),
+    check("laundry", "student", intakes.filter((i) => !known.has(str(i.member_id))).map((i) => str(i.member_id))),
+    check("parcels", "handover", parcels.filter((p) => (p.status === "collected") !== collected.has(str(p.parcel_id))).map((p) => str(p.parcel_id))),
+    check("parcels", "history", parcels.filter((p) => !moved.has(str(p.parcel_id))).map((p) => str(p.parcel_id))),
+    check("parcels", "student", parcels.filter((p) => str(p.recipient_member_id) && !known.has(str(p.recipient_member_id))).map((p) => str(p.parcel_id))),
+  ];
 }
 
 function myWorkToday(store: WorkbookStore, actor: Actor, tz: string, today: string) {
@@ -212,6 +278,7 @@ export function cycleProgress(store: WorkbookStore, cycleId: string) {
   if (!cycle) throw new AppError(404, "CYCLE_NOT_FOUND", "Cycle not found.", { retryable: false });
   const floors = new Map(store.all("Floors").map((f) => [str(f.floor_id), str(f.label)]));
   const returns = new Map(store.all("LaundryReturns").filter((r) => r.cycle_id === cycleId).map((r) => [str(r.intake_id), r]));
+  const reported = new Set(store.all("LostClothesReports").filter((r) => r.cycle_id === cycleId).map((r) => str(r.intake_id)));
   const rooms = new Map<string, { floor_id: string; floor: string; room: string; students: number; intake: number; returned: number; outstandingStudents: number; outstandingQty: number }>();
   const outstanding: Array<{ member_id: string; room: string; floor: string; intake: number; returned: number | null }> = [];
   for (const i of store.all("LaundryIntake").filter((x) => x.cycle_id === cycleId && x.status === "active")) {
@@ -221,7 +288,7 @@ export function cycleProgress(store: WorkbookStore, cycleId: string) {
     room.students += 1;
     room.intake += num(i.count);
     if (r) room.returned += num(r.returned_count);
-    if (!r || num(r.returned_count) !== num(i.count)) {
+    if (!r || (num(r.returned_count) !== num(i.count) && !reported.has(str(i.intake_id)))) {
       room.outstandingStudents += 1;
       room.outstandingQty += num(i.count) - (r ? num(r.returned_count) : 0);
       outstanding.push({ member_id: str(i.member_id), room: str(i.room), floor: room.floor, intake: num(i.count), returned: r ? num(r.returned_count) : null });
@@ -337,22 +404,24 @@ export function transfers(runtime: Runtime, store: WorkbookStore, actor: Actor) 
   const now = Date.now();
   const batches = store
     .all("ParcelBatches")
-    .filter((b) => b.status === "pending" || b.status === "discrepancy")
-    .map((b) => ({ batch_id: str(b.batch_id), parcel_ids: listOf(b.parcel_ids), outgoing_count: num(b.outgoing_count), created_at: str(b.created_at), created_by: names.get(str(b.created_by)) ?? "", created_by_id: str(b.created_by), status: str(b.status), attempts: num(b.attempts), receiving_count: str(b.receiving_count), note: str(b.note) }));
-  const recentBatches = store.all("ParcelBatches").filter((b) => b.status === "accepted" || b.status === "cancelled").slice(-15).reverse().map((b) => ({ batch_id: str(b.batch_id), count: num(b.outgoing_count), status: str(b.status), created_at: str(b.created_at), received_at: str(b.received_at), received_by: names.get(str(b.received_by)) ?? "" }));
+    .filter((b) => b.status === "pending" || b.status === "carried" || b.status === "discrepancy")
+    .map((b) => ({ batch_id: str(b.batch_id), batch_no: num(b.batch_no), carrier: names.get(str(b.carrier_staff)) ?? "", carrier_mine: b.carrier_staff === actor.staffId, not_taken: b.status === "pending" && !!str(b.carrier_staff), parcel_ids: listOf(b.parcel_ids), outgoing_count: num(b.outgoing_count), created_at: str(b.created_at), created_by: names.get(str(b.created_by)) ?? "", created_by_id: str(b.created_by), status: str(b.status), attempts: num(b.attempts), receiving_count: str(b.receiving_count), note: str(b.note) }));
+  const recentBatches = store.all("ParcelBatches").filter((b) => b.status === "accepted" || b.status === "cancelled").slice(-15).reverse().map((b) => ({ batch_id: str(b.batch_id), batch_no: num(b.batch_no), count: num(b.outgoing_count), status: str(b.status), created_at: str(b.created_at), received_at: str(b.received_at), received_by: names.get(str(b.received_by)) ?? "" }));
   const handovers = store
     .all("StaffHandovers")
     .filter((h) => h.status === "pending" || (h.status === "accepted" && store.all("Parcels").some((p) => p.handover_id === h.handover_id && p.status === "with_staff")))
     .map((h) => ({ handover_id: str(h.handover_id), parcel_ids: listOf(h.parcel_ids), from: names.get(str(h.from_staff)) ?? "", to: names.get(str(h.to_staff)) ?? "", to_staff_id: str(h.to_staff), status: str(h.status), created_at: str(h.created_at), note: str(h.note), mine: h.to_staff === actor.staffId }));
-  const receivers = runtime.central
+  const colleagues = (p: Permission) => runtime.central
     .all("Staff")
     .map((s) => ({ s, a: actorFromStaff(runtime, s) }))
-    .filter(({ a }) => a && a.branchId === actor.branchId && a.permissions.has("parcel.handover.receive") && a.staffId !== actor.staffId)
+    .filter(({ a }) => a && a.branchId === actor.branchId && a.permissions.has(p) && a.staffId !== actor.staffId)
     .map(({ s, a }) => ({ staff_id: str(s.staff_id), name: str(s.display_name), role: ROLE_LABEL[a!.role] }));
+  const receivers = colleagues("parcel.handover.receive");
+  const carriers = colleagues("parcel.batch.carry");
   const atGate = store.all("Parcels").filter((p) => p.status === "at_gate").map((p) => parcelView(p, now, names));
   const inRoom = store.all("Parcels").filter((p) => p.status === "in_room").map((p) => parcelView(p, now, names));
   const withStaff = store.all("Parcels").filter((p) => p.status === "with_staff").map((p) => parcelView(p, now, names));
-  return { batches, recentBatches, handovers, receivers, atGate, inRoom, withStaff };
+  return { nextBatch: nextBatchNo(store.all("ParcelBatches"), now, actor.timeZone), batches, recentBatches, handovers, receivers, carriers, atGate, inRoom, withStaff };
 }
 
 export function search(runtime: Runtime, store: WorkbookStore, actor: Actor, qRaw: string) {

@@ -29,7 +29,7 @@ Installed as source from their official registries (themed through props and CSS
 | --- | --- |
 | January | Dashboard "This month" calendar (real month, today highlighted, app fonts, no Google Fonts request) |
 
-The blue pixel patches on the sign-in page and the opening curtain are drawn by `components/brand/BlobField.tsx` and `BlobCurtain.tsx` (original canvas code in the style of Swishy "Text + blob"; the scene itself is not used).
+The blue ocean on the sign-in page and the opening curtain are drawn by `components/brand/BlobOcean.tsx` and `BlobCurtain.tsx` (original canvas code in the style of Swishy "Text + blob"; the scene itself is not used).
 
 ## coss ui (formerly Origin UI) — MIT
 

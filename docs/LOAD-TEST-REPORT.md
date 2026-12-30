@@ -59,12 +59,17 @@
 - With one service account the writer sustained **≈ 350 business operations per minute** (1 563 committed jobs in 4.5 min) at **p95 ≈ 2.9 s** confirmation latency for 120 very active users. Real hostel traffic, a few entries per worker per minute, is well inside this.
 - **If latency must drop or volume grows (50+ branches):** each branch workbook is committed separately, but all calls share one service account's quota. The smallest change is to request a per-user quota increase for the project in Google Cloud Console, or to run per-region instances with separate service accounts and separate branch sets. The project limit is 300/min. **No database change is needed.**
 
+## Repeated on 30 December 2026
+
+One minute with 120 staff, after the warden step was added: 320 intakes, 319 returns, 169 parcels and 37 received batches, all present once. 0 lost, 0 duplicates, 1 record from the 8-way race. The only refusals were 100 `BATCH_CLOSED`, when several testers received the same batch at once.
+
 ## Reproduce
 
 ```bash
 npm run build
+HL_TEST_DATA_DIR=.data-loadtest HL_TEST_LOAD_STAFF=120 npm run test:data
 NODE_ENV=production HL_ALLOW_LOCAL_IN_PRODUCTION=1 HL_STORAGE=local HL_LOCAL_DATA_DIR=.data-loadtest \
-HL_SEED_LOADTEST_STAFF=120 HL_SIMULATE_SHEETS_LATENCY_MS=450 HL_SIMULATE_SHEETS_QUOTA=1 \
+HL_SIMULATE_SHEETS_LATENCY_MS=450 HL_SIMULATE_SHEETS_QUOTA=1 \
 SESSION_SECRET=<32+ chars> npx next start -p 3100
 # in another terminal (after /api/health returns ok)
 node tests/load/run-load-test.mjs --base http://127.0.0.1:3100 --data .data-loadtest --minutes 4

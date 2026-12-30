@@ -26,7 +26,8 @@ export interface ParcelDetailData {
 export const EVENT_LABEL: Record<string, string> = {
   registered: "Registered at the gate",
   recipient_corrected: "Recipient Member ID corrected",
-  batched: "Sent in a transfer batch",
+  batched: "Given to the warden at the gate",
+  carried: "Warden took it from the gate",
   batch_cancelled: "Batch cancelled — back at gate",
   transfer_accepted: "Counted and accepted in parcel room",
   released_for_collection: "Released for collection by supervisor",

@@ -6,7 +6,7 @@ export default defineConfig([
   ...nextVitals,
   ...nextTs,
   globalIgnores([
-    ".next/**",
+    ".next*/**",
     ".next-fresh/**",
     ".next-real/**",
     ".hostel-loop/**",

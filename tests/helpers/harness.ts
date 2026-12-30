@@ -22,7 +22,6 @@ export function testConfig(overrides: Partial<ServerConfig> = {}): ServerConfig 
     driveFolderId: "",
     driveArchiveFolderId: "",
     localDataDir: path.join(os.tmpdir(), `hl-test-${randomUUID()}`),
-    seedDemo: false,
     instanceId: "test",
     quota: { readPerMinute: 100000, writePerMinute: 100000 },
     refreshSeconds: 3600,
@@ -37,7 +36,7 @@ export interface Harness {
   api: MemorySheetsApi;
   runtime: Runtime;
   actors: Record<Role, Actor>;
-  other: Record<"laundry_operator" | "branch_admin" | "security_gate_operator", Actor>;
+  other: Record<"warden" | "branch_admin" | "security_gate_operator", Actor>;
   floorId: string;
   floor2Id: string;
   cycleId: string;
@@ -65,7 +64,7 @@ export async function createHarness(opts: { settings?: Record<string, string> } 
       ids[role] = newId("stf");
       tx.insert("Staff", { staff_id: ids[role], login_id: `t.${role}`, display_name: `T ${role}`, branch_id: "br_blr", role, status: "active", auth_version: 1, must_change_password: "false", preferred_language: "en" });
     }
-    for (const role of ["laundry_operator", "branch_admin", "security_gate_operator"] as const) {
+    for (const role of ["warden", "branch_admin", "security_gate_operator"] as const) {
       otherIds[role] = newId("stf");
       tx.insert("Staff", { staff_id: otherIds[role], login_id: `m.${role}`, display_name: `M ${role}`, branch_id: "br_mys", role, status: "active", auth_version: 1, must_change_password: "false", preferred_language: "en" });
     }

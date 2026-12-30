@@ -20,7 +20,6 @@ export interface ServerConfig {
   driveFolderId: string;
   driveArchiveFolderId: string;
   localDataDir: string;
-  seedDemo: boolean;
   instanceId: string;
   quota: { readPerMinute: number; writePerMinute: number };
   refreshSeconds: number;
@@ -90,7 +89,6 @@ export function getConfig(): ServerConfig {
     driveArchiveFolderId: process.env.HL_DRIVE_ARCHIVE_FOLDER_ID ?? installed?.archiveFolderId ?? "",
     // Runtime-only path (local development data); excluded from build tracing.
     localDataDir: path.resolve(/* turbopackIgnore: true */ process.cwd(), process.env.HL_LOCAL_DATA_DIR ?? ".data"),
-    seedDemo: storage === "local" && !setupOnly && process.env.HL_SEED_DEMO === "1",
     instanceId: process.env.HL_INSTANCE_ID ?? `${process.pid}`,
     quota: {
       // Google's documented per-user (service account) limit is 60/min for reads and for writes.

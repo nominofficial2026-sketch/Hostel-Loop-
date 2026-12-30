@@ -1,21 +1,19 @@
-import "server-only";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { DEFAULT_ROLE_PERMISSIONS, ROLES, type Role } from "@/lib/shared/permissions";
 import { localDateKey } from "@/lib/shared/time";
-import { hashPassword, temporaryPin } from "./auth/password";
-import { newId } from "./ids";
-import { SCHEMA_VERSION } from "./sheets/schema";
-import type { Runtime } from "./runtime";
+import { hashPassword, temporaryPin } from "@/lib/server/auth/password";
+import { newId } from "@/lib/server/ids";
+import { SCHEMA_VERSION } from "@/lib/server/sheets/schema";
+import type { Runtime } from "@/lib/server/runtime";
 
 /**
- * LOCAL DEVELOPMENT ONLY. Seeds clearly synthetic data so the app can be exercised without
- * Google credentials: one branch, demo floors, "Demo Student NNNN" records with 9xxxxx Member
- * IDs and one staff account per role. Nothing here describes real Gurukul buildings, rooms,
- * staff or students. Demo sign-in details are written to .data/DEMO-CREDENTIALS.txt
- * (git-ignored); they are never printed to logs.
+ * AUTOMATED TESTS ONLY. Lives outside the app on purpose: the app itself has no code that can make
+ * up people or records. `make-test-data.ts` calls this to fill a throwaway folder with one
+ * branch, made-up floors and students and one account per role. Sign-in details go to
+ * DEMO-CREDENTIALS.txt in that folder and are never printed.
  */
-export async function seedDemoData(runtime: Runtime): Promise<void> {
+export async function fillWithTestData(runtime: Runtime, loadTestStaff = 0): Promise<void> {
   if (runtime.central.count("Branches") > 0) return;
   for (let i = 0; i < 20 && !runtime.lease.isValid(); i += 1) {
     await runtime.lease.acquire();
@@ -72,15 +70,15 @@ export async function seedDemoData(runtime: Runtime): Promise<void> {
     tx.insert("LaundryCycles", { cycle_id: newId("cyc"), label: `Demo cycle ${today}`, collection_date: today, expected_return_date: localDateKey(Date.now() + 2 * 86400000, tz), status: "open", opened_at: now, opened_by: "seed", notes: "Synthetic demo cycle", updated_at: now });
   });
 
-  await seedLoadTestStaff(runtime, branchId, Number(process.env.HL_SEED_LOADTEST_STAFF ?? 0));
+  await seedLoadTestStaff(runtime, branchId, loadTestStaff);
 
   const lines = [
     "HOSTEL LOOP — LOCAL DEMO SIGN-IN (synthetic data, local development only)",
-    `Generated ${now}. Regenerated whenever .data/ is deleted.`,
+    `Generated ${now}. Throwaway test data.`,
     "",
     ...staff.map((s) => `${s.role.padEnd(24)} login: ${s.login.padEnd(34)} pin: ${s.pin}`),
     "",
-    "Member IDs 900101–900154 are synthetic demo students.",
+    "Member IDs AG0101–AG0154 are made-up students.",
   ];
   await mkdir(runtime.config.localDataDir, { recursive: true });
   await writeFile(path.join(runtime.config.localDataDir, "DEMO-CREDENTIALS.txt"), lines.join("\n"), { mode: 0o600 });
@@ -95,7 +93,7 @@ async function seedLoadTestStaff(runtime: Runtime, branchId: string, n: number):
   if (!n || runtime.config.storage !== "local") return;
   const pin = temporaryPin();
   const hash = await hashPassword(pin);
-  const roles: Role[] = ["laundry_operator", "security_gate_operator", "parcel_room_operator"];
+  const roles: Role[] = ["warden", "security_gate_operator", "parcel_room_operator"];
   const now = new Date().toISOString();
   const staff = Array.from({ length: n }, (_, i) => ({ id: newId("stf"), login: `load.${String(i + 1).padStart(3, "0")}`, role: roles[i % 3] }));
   await runtime.credentialsWriter.submit((tx) => staff.forEach((s) => tx.insert("StaffCredentials", { staff_id: s.id, password_hash: hash, updated_at: now })));

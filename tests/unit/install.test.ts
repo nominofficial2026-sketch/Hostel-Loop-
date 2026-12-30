@@ -64,7 +64,6 @@ describe("config before and after setup", () => {
     const c = getConfig();
     expect(c.setupOnly).toBe(true);
     expect(c.storage).toBe("local");
-    expect(c.seedDemo).toBe(false);
   });
 
   it("switches to Google storage once setup has connected Google and created the spreadsheets", () => {

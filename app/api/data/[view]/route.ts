@@ -14,6 +14,8 @@ import { num, str } from "@/lib/server/ops/types";
  * signed-in actor's permissions and branch scope. A branch query parameter is honoured only
  * for staff with central scope (resolveBranch).
  */
+const noticeWindow = (s: { parcel_collection_start: string; parcel_collection_end: string }) => ({ start: s.parcel_collection_start, end: s.parcel_collection_end });
+
 export const GET = route(async ({ req, actor, runtime }) => {
   const url = new URL(req.url);
   const view = url.pathname.split("/").pop() ?? "";
@@ -75,6 +77,9 @@ export const GET = route(async ({ req, actor, runtime }) => {
     case "parcels":
       requirePermission(actor, "parcel.view");
       return Q.parcelQueues(runtime, store);
+    case "parcel-notice":
+      requirePermission(actor, "parcel.view");
+      return { ...Q.parcelNotice(store), window: noticeWindow(branchSettings(runtime, branchId)) };
     case "parcels-member":
       requirePermission(actor, "parcel.collect", "parcel.view");
       return Q.parcelsForMember(runtime, store, q("member"));
@@ -82,7 +87,7 @@ export const GET = route(async ({ req, actor, runtime }) => {
       requirePermission(actor, "parcel.view");
       return Q.parcelDetail(runtime, store, q("id"));
     case "transfers":
-      requirePermission(actor, "parcel.batch.create", "parcel.batch.accept", "parcel.handover", "parcel.handover.receive");
+      requirePermission(actor, "parcel.batch.create", "parcel.batch.carry", "parcel.batch.accept", "parcel.handover", "parcel.handover.receive");
       return Q.transfers(runtime, store, actor);
     case "search":
       return Q.search(runtime, store, actor, q("q"));
@@ -155,7 +160,7 @@ export const GET = route(async ({ req, actor, runtime }) => {
         ],
         photos: await runtime.photos.health(),
         startedAt: new Date(runtime.startedAt).toISOString(),
-        cellLimitNote: "Google Sheets allows up to 10 million cells per spreadsheet; archive before a branch workbook passes ~5 million.",
+        cellLimitNote: "Google Sheets allows up to 20 million cells or 100 MB per spreadsheet; archive before a branch workbook passes ~5 million.",
       };
     }
     case "staff-work": {

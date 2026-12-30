@@ -43,13 +43,14 @@ describe("gate-to-room batch", () => {
   it("refuses a batch whose physical count differs from the selected records", async () => {
     const a = await register("1001");
     const b = await register("1002");
-    await expectError(h.run(h.actors.security_gate_operator, "parcel.batch.create", { parcel_ids: [a, b], outgoing_count: 3 }), "COUNT_MISMATCH");
+    await expectError(h.run(h.actors.security_gate_operator, "parcel.batch.create", { parcel_ids: [a, b], outgoing_count: 3, carrier_staff_id: h.actors.warden.staffId }), "COUNT_MISMATCH");
   });
 
   it("keeps an inconsistent batch pending with a supervisor exception; a correct recount accepts it", async () => {
     const ids = [await register("1001"), await register("1001"), await register("1002")];
-    const { result } = await h.run(h.actors.security_gate_operator, "parcel.batch.create", { parcel_ids: ids, outgoing_count: 3 });
+    const { result } = await h.run(h.actors.security_gate_operator, "parcel.batch.create", { parcel_ids: ids, outgoing_count: 3, carrier_staff_id: h.actors.warden.staffId });
     const batchId = String(result.batch_id);
+    await h.run(h.actors.warden, "parcel.batch.carry", { batch_id: batchId, count: 3 });
     const mismatch = await h.run(h.actors.parcel_room_operator, "parcel.batch.accept", { batch_id: batchId, receiving_count: 2 });
     expect(mismatch.result.status).toBe("discrepancy");
     const { store } = await h.runtime.branch("br_blr");
@@ -66,7 +67,8 @@ describe("gate-to-room batch", () => {
 describe("collection", () => {
   it("collects all ready parcels for a student in one visit and tracks each individually", async () => {
     const ids = [await register("1001"), await register("1001"), await register("1002")];
-    const { result } = await h.run(h.actors.security_gate_operator, "parcel.batch.create", { parcel_ids: ids, outgoing_count: 3 });
+    const { result } = await h.run(h.actors.security_gate_operator, "parcel.batch.create", { parcel_ids: ids, outgoing_count: 3, carrier_staff_id: h.actors.warden.staffId });
+    await h.run(h.actors.warden, "parcel.batch.carry", { batch_id: String(result.batch_id), count: 3 });
     await h.run(h.actors.parcel_room_operator, "parcel.batch.accept", { batch_id: String(result.batch_id), receiving_count: 3 });
     await expectError(h.run(h.actors.parcel_room_operator, "parcel.collect", { member_id: "1001", parcel_ids: [ids[0], ids[2]] }), "NOT_COLLECTABLE");
     const c = await h.run(h.actors.parcel_room_operator, "parcel.collect", { member_id: "1001", parcel_ids: [ids[0]] });
@@ -75,7 +77,7 @@ describe("collection", () => {
     expect(store.get("Parcels", ids[0])!.status).toBe("collected");
     expect(parcelStage(store.get("Parcels", ids[1])!, Date.now())).toBe("ready"); // not handed over → unchanged
     const events = store.all("ParcelCustodyEvents").filter((e) => e.parcel_id === ids[0]).map((e) => e.event_type);
-    expect(events).toEqual(["registered", "batched", "transfer_accepted", "collected"]);
+    expect(events).toEqual(["registered", "batched", "carried", "transfer_accepted", "collected"]);
   });
 });
 
@@ -84,7 +86,8 @@ describe("collection window rules", () => {
     const late = await createHarness({ settings: { parcel_transfer_cutoff: "00:00", parcel_collection_start: "00:01", parcel_collection_end: "00:02" } });
     const { result } = await late.run(late.actors.security_gate_operator, "parcel.register", { member_id: "1001", photo_ref: `local:${"b".repeat(32)}`, gate_location: "G" });
     const id = String(result.parcel_id);
-    const b = await late.run(late.actors.security_gate_operator, "parcel.batch.create", { parcel_ids: [id], outgoing_count: 1 });
+    const b = await late.run(late.actors.security_gate_operator, "parcel.batch.create", { parcel_ids: [id], outgoing_count: 1, carrier_staff_id: late.actors.warden.staffId });
+    await late.run(late.actors.warden, "parcel.batch.carry", { batch_id: String(b.result.batch_id), count: 1 });
     await late.run(late.actors.parcel_room_operator, "parcel.batch.accept", { batch_id: String(b.result.batch_id), receiving_count: 1 });
     const { store } = await late.runtime.branch("br_blr");
     const p = store.get("Parcels", id)!;
@@ -97,7 +100,8 @@ describe("collection window rules", () => {
     const none = await createHarness();
     const { result } = await none.run(none.actors.security_gate_operator, "parcel.register", { member_id: "1001", photo_ref: `local:${"c".repeat(32)}`, gate_location: "G" });
     const id = String(result.parcel_id);
-    const b = await none.run(none.actors.security_gate_operator, "parcel.batch.create", { parcel_ids: [id], outgoing_count: 1 });
+    const b = await none.run(none.actors.security_gate_operator, "parcel.batch.create", { parcel_ids: [id], outgoing_count: 1, carrier_staff_id: none.actors.warden.staffId });
+    await none.run(none.actors.warden, "parcel.batch.carry", { batch_id: String(b.result.batch_id), count: 1 });
     await none.run(none.actors.parcel_room_operator, "parcel.batch.accept", { batch_id: String(b.result.batch_id), receiving_count: 1 });
     const { store } = await none.runtime.branch("br_blr");
     expect(parcelStage(store.get("Parcels", id)!, Date.now())).toBe("needs_release");
@@ -110,7 +114,8 @@ describe("collection window rules", () => {
 describe("staff handover and custody", () => {
   it("records parcel room → staff → back as custody events; the staff member is informed", async () => {
     const id = await register("1003");
-    const b = await h.run(h.actors.security_gate_operator, "parcel.batch.create", { parcel_ids: [id], outgoing_count: 1 });
+    const b = await h.run(h.actors.security_gate_operator, "parcel.batch.create", { parcel_ids: [id], outgoing_count: 1, carrier_staff_id: h.actors.warden.staffId });
+    await h.run(h.actors.warden, "parcel.batch.carry", { batch_id: String(b.result.batch_id), count: 1 });
     await h.run(h.actors.parcel_room_operator, "parcel.batch.accept", { batch_id: String(b.result.batch_id), receiving_count: 1 });
     const guard = h.actors.security_gate_operator;
     const hov = await h.run(h.actors.parcel_room_operator, "parcel.handover.create", { parcel_ids: [id], to_staff_id: guard.staffId });
@@ -121,7 +126,7 @@ describe("staff handover and custody", () => {
     await h.run(h.actors.parcel_room_operator, "parcel.handover.return", { parcel_ids: [id] });
     expect(store.get("Parcels", id)!.status).toBe("in_room");
     const types = store.all("ParcelCustodyEvents").filter((e) => e.parcel_id === id).map((e) => e.event_type);
-    expect(types).toEqual(["registered", "batched", "transfer_accepted", "handover_completed", "returned_to_room"]);
+    expect(types).toEqual(["registered", "batched", "carried", "transfer_accepted", "handover_completed", "returned_to_room"]);
   });
 
   it("gate correction of the recipient is allowed only while the parcel is at the gate", async () => {
@@ -129,12 +134,38 @@ describe("staff handover and custody", () => {
     await h.run(h.actors.security_gate_operator, "parcel.correct", { parcel_id: id, member_id: "1002", reason: "misread label" });
     const { store } = await h.runtime.branch("br_blr");
     expect(store.get("Parcels", id)!.recipient_member_id).toBe("1002");
-    await h.run(h.actors.security_gate_operator, "parcel.batch.create", { parcel_ids: [id], outgoing_count: 1 });
+    await h.run(h.actors.security_gate_operator, "parcel.batch.create", { parcel_ids: [id], outgoing_count: 1, carrier_staff_id: h.actors.warden.staffId });
     await expectError(h.run(h.actors.security_gate_operator, "parcel.correct", { parcel_id: id, member_id: "1003", reason: "again" }), "CUSTODY_STARTED");
+  });
+
+  it("a batch is sealed once made: later parcels wait for the next batch of the day", async () => {
+    const guard = h.actors.security_gate_operator;
+    const warden = h.actors.warden;
+    const [a, b] = [await register("1001"), await register("1002")];
+    const first = await h.run(guard, "parcel.batch.create", { parcel_ids: [a, b], outgoing_count: 2, carrier_staff_id: warden.staffId });
+    const batch_id = String(first.result.batch_id);
+    expect(first.result.batch_no).toBe(1);
+    // The parcel room cannot receive what the warden has not taken, and only that warden can take it.
+    await expectError(h.run(h.actors.parcel_room_operator, "parcel.batch.accept", { batch_id, receiving_count: 2 }), "NOT_TAKEN_YET");
+    await expectError(h.run(h.actors.parcel_room_operator, "parcel.batch.carry", { batch_id, count: 2 }), "FORBIDDEN");
+    expect((await h.run(warden, "parcel.batch.carry", { batch_id, count: 3 })).result.status).toBe("mismatch");
+    expect((await h.run(warden, "parcel.batch.carry", { batch_id, count: 2 })).result.status).toBe("carried");
+    await expectError(h.run(guard, "parcel.batch.cancel", { batch_id, reason: "changed my mind" }), "BATCH_NOT_CANCELLABLE");
+    // A parcel arrives after the warden left.
+    const late = await register("1003");
+    await expectError(h.run(guard, "parcel.batch.create", { parcel_ids: [a, late], outgoing_count: 2, carrier_staff_id: warden.staffId }), "NOT_AT_GATE");
+    const { store } = await h.runtime.branch("br_blr");
+    expect(store.get("ParcelBatches", batch_id)!.parcel_ids).toBe(`${a},${b}`);
+    expect(store.get("Parcels", late)!.status).toBe("at_gate");
+    expect((await h.run(guard, "parcel.batch.create", { parcel_ids: [late], outgoing_count: 1, carrier_staff_id: warden.staffId })).result.batch_no).toBe(2);
+    // The warden verifies the first batch in the parcel room; the second is untouched.
+    expect((await h.run(warden, "parcel.batch.accept", { batch_id, receiving_count: 2 })).result.status).toBe("accepted");
+    expect(store.get("Parcels", late)!.status).toBe("in_transit");
+    await expectError(h.run(guard, "parcel.batch.create", { parcel_ids: [await register("1004")], outgoing_count: 1, carrier_staff_id: h.actors.parcel_room_operator.staffId }), "INVALID_CARRIER");
   });
 
   it("custody changes are refused when submitted as offline operations", async () => {
     const id = await register("1001");
-    await expectError(h.run(h.actors.security_gate_operator, "parcel.batch.create", { parcel_ids: [id], outgoing_count: 1 }, { origin: "offline" }), "ONLINE_ONLY");
+    await expectError(h.run(h.actors.security_gate_operator, "parcel.batch.create", { parcel_ids: [id], outgoing_count: 1, carrier_staff_id: h.actors.warden.staffId }, { origin: "offline" }), "ONLINE_ONLY");
   });
 });

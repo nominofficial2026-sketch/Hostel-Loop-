@@ -12,9 +12,9 @@ describe("write reliability", () => {
   it("a write applied by Google whose response was lost is confirmed, not duplicated", async () => {
     const h = await createHarness();
     h.api.failNext({ method: "batchUpdate", afterApply: true, status: 503 });
-    const res = await h.run(h.actors.laundry_operator, "laundry.intake.submitRoom", entry(h.cycleId, h.floorId, "1001", 4), { operation_id: "op_lost_resp_01" });
+    const res = await h.run(h.actors.warden, "laundry.intake.submitRoom", entry(h.cycleId, h.floorId, "1001", 4), { operation_id: "op_lost_resp_01" });
     expect(res.status).toBe("applied");
-    const replay = await h.run(h.actors.laundry_operator, "laundry.intake.submitRoom", entry(h.cycleId, h.floorId, "1001", 4), { operation_id: "op_lost_resp_01" });
+    const replay = await h.run(h.actors.warden, "laundry.intake.submitRoom", entry(h.cycleId, h.floorId, "1001", 4), { operation_id: "op_lost_resp_01" });
     expect(replay.status).toBe("replayed");
     expect(h.api.dumpRows("wb-blr", "LaundryIntake")).toHaveLength(2); // header + one row
   });
@@ -22,8 +22,8 @@ describe("write reliability", () => {
   it("a write that failed before applying is reported as not saved and can be retried safely", async () => {
     const h = await createHarness();
     h.api.failNext({ method: "batchUpdate", status: 503 });
-    await expectError(h.run(h.actors.laundry_operator, "laundry.intake.submitRoom", entry(h.cycleId, h.floorId, "1001", 4), { operation_id: "op_fail_before_1" }), "SAVE_NOT_APPLIED");
-    const retry = await h.run(h.actors.laundry_operator, "laundry.intake.submitRoom", entry(h.cycleId, h.floorId, "1001", 4), { operation_id: "op_fail_before_1" });
+    await expectError(h.run(h.actors.warden, "laundry.intake.submitRoom", entry(h.cycleId, h.floorId, "1001", 4), { operation_id: "op_fail_before_1" }), "SAVE_NOT_APPLIED");
+    const retry = await h.run(h.actors.warden, "laundry.intake.submitRoom", entry(h.cycleId, h.floorId, "1001", 4), { operation_id: "op_fail_before_1" });
     expect(retry.status).toBe("applied");
     expect(h.api.dumpRows("wb-blr", "LaundryIntake")).toHaveLength(2);
   });
@@ -31,7 +31,7 @@ describe("write reliability", () => {
   it("HTTP 429 from Google is retried with backoff and then succeeds", async () => {
     const h = await createHarness();
     h.api.failNext({ method: "batchUpdate", status: 429, retryAfterMs: 10 });
-    const res = await h.run(h.actors.laundry_operator, "laundry.intake.submitRoom", entry(h.cycleId, h.floorId, "1002", 2));
+    const res = await h.run(h.actors.warden, "laundry.intake.submitRoom", entry(h.cycleId, h.floorId, "1002", 2));
     expect(res.status).toBe("applied");
     expect(h.runtime.exec.metrics.quota429).toBeGreaterThan(0);
   }, 20_000);
@@ -39,7 +39,7 @@ describe("write reliability", () => {
   it("a server that lost the writer lease refuses to write", async () => {
     const h = await createHarness();
     await h.runtime.lease.release();
-    await expectError(h.run(h.actors.laundry_operator, "laundry.intake.submitRoom", entry(h.cycleId, h.floorId, "1001", 4)), "NOT_WRITER");
+    await expectError(h.run(h.actors.warden, "laundry.intake.submitRoom", entry(h.cycleId, h.floorId, "1001", 4)), "NOT_WRITER");
     const { store } = await h.runtime.branch("br_blr");
     expect(store.all("LaundryIntake")).toHaveLength(0);
   });

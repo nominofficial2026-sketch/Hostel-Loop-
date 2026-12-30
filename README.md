@@ -19,19 +19,19 @@ Phones: iPhone → Safari → Share → Add to Home Screen. Android → Play Sto
 ```bash
 npm ci
 npm run dev:fresh      # a brand-new install in a throwaway folder (port 3200) — try the setup wizard
-npm run dev:demo       # sample branch, students (Member IDs like AG0101) and one account per role
+npm run dev            # starts empty, at the setup wizard (port 3000)
 npm run dev:lan        # reachable from other devices on the same Wi-Fi
 npm run typecheck && npm run lint && npm test && npm run build
 ```
 
-Demo sign-in details are written to `.data/DEMO-CREDENTIALS.txt`. Without Google connected the app keeps data in an in-memory Sheets fake persisted to `.data/` (development only; production refuses it). The older robot-key deployment (service account in environment variables) still works — see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+The app has no demo mode and never makes up data; test data comes from `npm run test:data`. Without Google connected the app keeps data in an in-memory Sheets fake persisted to `.data/` (development only; production refuses it). The older robot-key deployment (service account in environment variables) still works — see [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
 
 ## What it does
 
 | Area | Highlights |
 | --- | --- |
-| Laundry | Intake/Return switch, floor + typed room, large keypad for Member ID and count, room batch, duplicate Member ID → "correction?" prompt, one-screen summary with a single Confirm, valid entries saved while invalid ones stay pending. Returns are blind exact-match (lower/higher blocked, then supervisor). Cycles close only when every student matches. 15-minute author corrections that keep the original values. |
-| Parcels | Gate registration with a required photo and auto-generated Parcel ID (one per package), counted gate→room batches (mismatch stays pending + supervisor alert), configurable transfer cutoff and collection window, collection of several parcels in one visit with per-parcel custody history, parcel room ↔ staff handovers with acceptance, uncollected parcels kept and listed the next day. |
+| Laundry | The warden records, the worker counts. Intake/Return switch, floor + typed room, large keypad for Member ID and count, room batch, duplicate Member ID → "correction?" prompt, one-screen summary with a single Confirm, valid entries saved while invalid ones stay pending. Returns are blind: a different number asks to check again, then can be saved as missing and shows on the dashboard. Cycles close only when every student matches. 15-minute author corrections that keep the original values. |
+| Parcels | Gate registration with a required photo and auto-generated Parcel ID (one per package), sealed daily batches counted by guard, warden and parcel room, a printable list for students, configurable transfer cutoff and collection window, collection of several parcels in one visit with per-parcel custody history, parcel room ↔ staff handovers with acceptance, uncollected parcels kept and listed the next day. |
 | Staff experience | Role-aware sidebar, header with branch, search, sync state, alerts and quick sign-out, English/ಕನ್ನಡ/हिन्दी chosen at first sign-in, 20-minute inactivity sign-out (or a trusted device), personal profile with name, picture and themes, installable PWA. |
 | Offline | Encrypted per-user IndexedDB outbox for intake, return and gate registration. Same-operation-ID sync. Conflicts preserved for supervisor verification. Shared-device wipe at sign-out. Custody changes require a connection. |
 | Administration | Students (CSV preview → confirm, audited updates), staff and granular permissions, branch settings and floors, branches and role bundles, reports from server-confirmed data, audit log with before/after values, verified archive export, system health (lease, quota, queues, cells). |
@@ -44,7 +44,9 @@ One Node server (Next.js 16). Every mutation goes to `POST /api/ops`, which auth
 
 | Document | Contents |
 | --- | --- |
-| [docs/MENTAL-MODEL.md](docs/MENTAL-MODEL.md) | **Start here:** how the whole app fits together, how to change it, known traps, to-do list |
+| [docs/BRANCH-INDEPENDENCE-REPORT.md](docs/BRANCH-INDEPENDENCE-REPORT.md) | Research: independent branches, n8n, free hosting, Play Store, retention, open questions |
+| [docs/HANDOVER.md](docs/HANDOVER.md) | **Current state, starting with real records, and the tasks left** |
+| [docs/MENTAL-MODEL.md](docs/MENTAL-MODEL.md) | **Start here:** how the whole app fits together, how to change it, known traps |
 | [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) | Environment, Google Sheets/Drive setup, first admin, branches, staff onboarding, student import, backup/archive, troubleshooting, security notes, production checklist |
 | [docs/STAFF-GUIDE.md](docs/STAFF-GUIDE.md) | Laundry, gate, parcel room, offline and supervisor workflows |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | 15 outstanding policy decisions with safe defaults, plus technical decisions |
@@ -58,10 +60,10 @@ One Node server (Next.js 16). Every mutation goes to `POST /api/ops`, which auth
 | Check | Result |
 | --- | --- |
 | Typecheck, lint, production build | Pass (no warnings) |
-| Automated tests (`npm test`) | **86 / 86 pass** (adds trusted devices, profile name and look, recovery after the server sleeps, migrations up to 3.3.0, PIN policy, lockout + admin unlock, admin-only reset, quick lock, lost-clothes reports and 30-day expiry, unidentified parcels, 90-day photo retention with hold, photo hold): laundry rules, parcel custody and collection windows, every role × every forbidden operation, cross-branch reads and writes, idempotent replay, concurrent races, lost-response reconciliation, 429 backoff, lease fencing, schema and branch-mapping validation, formula injection, sessions and passwords, encrypted offline outbox and sign-out wipe |
-| Manual browser walkthrough (local mode) | Sign-in → language choice; laundry intake with keypad, refresh-resume, duplicate prompt, summary → confirm; blind return mismatch → recount → supervisor escalation; room progress; gate registration via the API (no camera in the test browser); batch count mismatch at send and at receipt; after-cutoff parcels held for the next window; Kannada and Hindi UI; sign-out wipe; automatic 20-minute idle sign-out; phone-width layout |
-| Load test | 120 concurrent staff, 4 min, simulated Google latency and quota: 0 lost, 0 duplicate records; write p95 ≈ 2.9 s; ≈ 350 operations/min on one service account |
-| Not run | Playwright/axe specs (`tests/e2e`, written but browsers not installed here); live Google Sheets/Drive; real camera devices; Safari/Firefox |
+| Automated tests (`npm test`) | **90 / 90 pass** (includes sealed parcel batches, managers who can only watch, ocean limits, trusted devices, profile name and look, recovery after the server sleeps, migrations up to 3.4.0, PIN policy, lockout + admin unlock, admin-only reset, quick lock, lost-clothes reports and 30-day expiry, unidentified parcels, 90-day photo retention with hold, photo hold): laundry rules, parcel custody and collection windows, every role × every forbidden operation, cross-branch reads and writes, idempotent replay, concurrent races, lost-response reconciliation, 429 backoff, lease fencing, schema and branch-mapping validation, formula injection, sessions and passwords, encrypted offline outbox and sign-out wipe |
+| Browser tests (`tests/e2e`, Chromium) | **9 / 9 pass:** a first day on an empty install, a full hostel day from gate to student, laundry out and back with a wrong count, managers who can only watch, role checks, accessibility of the sign-in page |
+| Load test | 120 staff at once, simulated Google speed and limits: 0 lost, 0 duplicate records. Full run of 4 minutes on 26 December, repeated for 1 minute on 30 December with the warden step |
+| Not run | Live Google Sheets/Drive; real cameras and printers; Safari/Firefox |
 
 ## Production blockers
 

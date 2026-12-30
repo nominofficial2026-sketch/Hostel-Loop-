@@ -1,16 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, Plus } from "lucide-react";
+import { ArrowRight, Check, Plus, X } from "lucide-react";
 import type { MouseEvent, ReactNode } from "react";
 import CountUp from "@/components/reactbits/CountUp";
 import { LaundryGlyph, ParcelGlyph } from "@/components/brand/RoleGlyphs";
 import { ActionPanel } from "@/components/brand/Notation";
+import { Segmented } from "@/components/ui/primitives";
 import { useSession } from "@/components/providers/SessionProvider";
 import { clock12, formatDate } from "@/lib/client/format";
 import { cn } from "@/lib/utils";
 import { ArcGauge } from "./ArcGauge";
-import type { HomeData } from "./useHome";
+import type { Area, HomeData } from "./useHome";
 
 /** The pieces of Home. Phone, tablet and desktop use these same ones, so they cannot drift apart. */
 
@@ -115,6 +116,61 @@ export function TaskList({ tasks, link = (h) => h }: { tasks: HomeData["tasks"];
               <ArrowRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
             </Link>
           </Rise>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Laundry | Parcels: two separate dashboards for someone who does both jobs. */
+export function AreaSwitch({ value, onChange, full }: { value: Area; onChange: (a: Area) => void; full?: boolean }) {
+  const { t } = useSession();
+  return <Segmented size="lg" full={full} label={t("home.which")} value={value} onChange={onChange} options={[{ value: "laundry", label: t("nav.laundry") }, { value: "parcels", label: t("nav.parcels") }]} />;
+}
+
+function NameRows({ empty, rows }: { empty: string; rows: Array<{ key: string; href: string; id: string; note: string; right: ReactNode; bad?: boolean }> }) {
+  if (!rows.length) return <p className="rounded-[20px] border border-dashed border-border-strong px-4 py-6 text-center text-[15px]">{empty}</p>;
+  return (
+    <ul className="overflow-hidden rounded-[24px] border border-border bg-card">
+      {rows.map((r) => (
+        <li key={r.key} className="border-b border-border last:border-0">
+          <Link href={r.href} className="flex min-h-[64px] items-center gap-4 px-5 py-2.5 transition-colors hover:bg-muted">
+            <span className="min-w-0 flex-1">
+              <span className="block font-display text-[20px] leading-none">{r.id}</span>
+              <span className="mt-1.5 block truncate text-[13px] text-muted-foreground">{r.note}</span>
+            </span>
+            <span className={cn("shrink-0 text-[15px] font-medium", r.bad && "font-display text-[26px] leading-none text-destructive")}>{r.right}</span>
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Whose clothes are missing, and how many. */
+export function MissingList({ missing }: { missing: NonNullable<HomeData["missing"]> }) {
+  const { t } = useSession();
+  return <NameRows empty={t("home.noMissing")} rows={missing.rows.map((r) => ({ key: r.id, href: "/laundry/lost", id: r.member_id, note: `${t("common.room")} ${r.room}`, right: r.count, bad: true }))} />;
+}
+
+/** Parcels a student can take now, with the code written on the box. */
+export function WaitingList({ waiting }: { waiting: NonNullable<HomeData["waiting"]> }) {
+  const { t } = useSession();
+  return <NameRows empty={t("home.noWaiting")} rows={waiting.map((r) => ({ key: r.parcel_id, href: `/parcels/${encodeURIComponent(r.parcel_id)}`, id: r.member_id, note: [r.name, r.room && `${t("common.room")} ${r.room}`].filter(Boolean).join(" · "), right: r.parcel_id }))} />;
+}
+
+/** For managers: each line is one rule the saved records must obey. Green agrees; red names the records to look at. */
+export function RecordChecks({ checks }: { checks: NonNullable<HomeData["checks"]> }) {
+  const { t } = useSession();
+  return (
+    <ul className="grid overflow-hidden rounded-[24px] border border-border bg-card md:grid-cols-2">
+      {checks.map((c) => (
+        <li key={`${c.area}.${c.key}`} className="flex min-h-[60px] items-center gap-3.5 border-b border-border px-5 py-3">
+          <span className={cn("grid h-8 w-8 shrink-0 place-items-center rounded-full", c.count ? "bg-danger-soft text-destructive" : "bg-success-soft text-success")}>{c.count ? <X className="h-4 w-4" aria-hidden="true" /> : <Check className="h-4 w-4" aria-hidden="true" />}</span>
+          <span className="min-w-0 text-[14px] leading-snug">
+            {t(`check.${c.area}.${c.key}`)}
+            {c.count ? <span className="block text-destructive">{c.count} · {c.examples.join(", ")}</span> : null}
+          </span>
         </li>
       ))}
     </ul>

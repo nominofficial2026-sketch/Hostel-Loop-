@@ -22,6 +22,7 @@ npm-debug.log*
 *.pid
 .claude/settings.local.json
 .data-loadtest/
+.data-test/
 
 .next-fresh/
 .hostel-loop/

@@ -7,7 +7,7 @@ import { useSession } from "@/components/providers/SessionProvider";
 import BlurText from "@/components/reactbits/BlurText";
 import { LiveRail } from "@/components/brand/Notation";
 import { MonthCalendar } from "@/components/brand/MonthCalendar";
-import { HomeGauge, LaundryCard, ParcelCard, Rise, squareButton, StartButton, StartList, TaskList } from "./HomeParts";
+import { AreaSwitch, HomeGauge, LaundryCard, MissingList, ParcelCard, RecordChecks, Rise, squareButton, StartButton, StartList, TaskList, WaitingList } from "./HomeParts";
 import { useHome } from "./useHome";
 import { LayerSheet, originOf, type Origin } from "@/components/ui/LayerSheet";
 import { Loading } from "@/components/ui/Loading";
@@ -39,7 +39,7 @@ function Heading({ title, href, label }: { title: string; href: string; label: s
  */
 export function Dashboard() {
   const { me, t, lang } = useSession();
-  const { data, error, stale, at, reload, gauge, actions, sync } = useHome("wide");
+  const { data, error, stale, at, reload, gauge, actions, sync, area, setArea } = useHome("wide");
   const [layer, setLayer] = useState<{ kind: "calendar" | "start"; origin: Origin } | null>(null);
   const close = useCallback(() => setLayer(null), []);
 
@@ -55,13 +55,16 @@ export function Dashboard() {
           <p className="mb-2 text-[14px] text-muted-foreground">{formatDate(data.today)} · {me.roleLabel}</p>
           <BlurText as="h1" text={`${t(greetingKey())}, ${greetingName(me.name)}`} animateBy="words" delay={90} stepDuration={0.42} blur={8} distance={18} trigger="load" className="font-display text-[clamp(2.2rem,1.5rem+2.6vw,3.75rem)] uppercase leading-none" />
         </div>
+        <div className="flex items-center gap-3">
+        {area ? <AreaSwitch value={area} onChange={setArea} /> : null}
         <button type="button" aria-label={t("dash.month")} onClick={(e) => setLayer({ kind: "calendar", origin: originOf(e) })} className={cn(squareButton, "md:h-14 md:w-14")}>
           <CalendarDays className="h-[22px] w-[22px]" strokeWidth={1.8} aria-hidden="true" />
         </button>
+        </div>
       </header>
       <StaleBanner stale={stale} at={at} />
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-12 xl:flex-1 min-[1500px]:grid-rows-[1fr_auto]">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-12 xl:flex-1 min-[1500px]:grid-rows-[1fr_auto_auto]">
         <Rise className="md:col-span-2 lg:col-span-5 min-[1500px]:!col-span-4">
           <section className="flex h-full flex-col justify-between gap-6 rounded-[28px] border border-border bg-card p-5 md:flex-row md:items-center md:p-6 lg:flex-col lg:items-stretch" aria-label={t("dash.today")}>
             {gauge ? <div className="w-full"><HomeGauge gauge={gauge} today={data.today} /></div> : null}
@@ -87,12 +90,18 @@ export function Dashboard() {
           </Rise>
         </div>
 
+        <div className="mt-6 grid gap-x-4 gap-y-6 md:col-span-2 lg:col-span-12 min-[1500px]:!col-span-9 min-[1500px]:mt-3 lg:grid-cols-2">
+          {data.missing ? <section className={cn(!data.waiting && "lg:col-span-2")}><Heading title={`${t("home.missing")} · ${data.missing.clothes}`} href="/laundry/lost" label={t("home.seeAll")} /><MissingList missing={data.missing} /></section> : null}
+          {data.waiting ? <section className={cn(!data.missing && "lg:col-span-2")}><Heading title={t("dash.ready")} href="/parcels?tab=room" label={t("home.seeAll")} /><WaitingList waiting={data.waiting} /></section> : null}
+          {data.checks ? <section className="lg:col-span-2"><Heading title={t("check.title")} href="/admin/reports" label={t("nav.reports")} /><RecordChecks checks={data.checks} /></section> : null}
+        </div>
+
         <section className="mt-6 md:col-span-2 lg:col-span-7 min-[1500px]:!col-span-9 min-[1500px]:mt-3" aria-label={t("dash.whatToDo")}>
           <Heading title={t("dash.whatToDo")} href="/pending" label={t("nav.pending")} />
           <TaskList tasks={data.tasks} />
         </section>
 
-        <section className="mt-6 md:col-span-2 lg:col-span-5 min-[1500px]:![grid-column:10/span_3] min-[1500px]:row-span-2 min-[1500px]:row-start-1 min-[1500px]:mt-0 min-[1500px]:flex min-[1500px]:flex-col min-[1500px]:rounded-[28px] min-[1500px]:border min-[1500px]:border-border min-[1500px]:bg-card min-[1500px]:px-5 min-[1500px]:pt-5" aria-label={t("dash.recent")}>
+        <section className="mt-6 md:col-span-2 lg:col-span-5 min-[1500px]:![grid-column:10/span_3] min-[1500px]:row-span-3 min-[1500px]:row-start-1 min-[1500px]:mt-0 min-[1500px]:flex min-[1500px]:flex-col min-[1500px]:rounded-[28px] min-[1500px]:border min-[1500px]:border-border min-[1500px]:bg-card min-[1500px]:px-5 min-[1500px]:pt-5" aria-label={t("dash.recent")}>
           <Heading title={t("dash.recent")} href="/activity" label={t("nav.activity")} />
           <ol className="overflow-hidden rounded-[24px] border border-border bg-card min-[1500px]:rounded-none min-[1500px]:border-0">
             {data.recent.length === 0 ? <li className="px-5 py-6 text-center text-[15px]">{t("dash.noActivity")}</li> : null}

@@ -37,7 +37,7 @@ export function Collect() {
     try {
       const r = await apiGet<NonNullable<typeof data>>(`/api/data/parcels-member?member=${encodeURIComponent(id)}`);
       setData(r);
-      setSelected(new Set(r.parcels.filter((p) => p.stage === "ready").map((p) => p.parcel_id)));
+      setSelected(new Set()); // the worker ticks each box after reading its code
     } catch (e) {
       setError((e as Error).message);
     }
@@ -71,15 +71,18 @@ export function Collect() {
             {data.parcels.length === 0 ? (
               <p className="rounded-[16px] bg-muted px-4 py-6 text-center text-[14px] text-muted-foreground">{t("parcel.noneReady")}</p>
             ) : (
+              <>
+              <p className="mb-3 text-[14px] text-muted-foreground md:text-[16px]">{t("parcel.checkEach")}</p>
               <ul className="grid grid-cols-2 gap-2.5 md:gap-4">
                 {data.parcels.map((p, i) =>
                   p.stage === "ready" ? (
-                    <ParcelTile key={p.parcel_id} i={i} p={p} on={selected.has(p.parcel_id)} onPick={() => setSelected((s) => { const n = new Set(s); if (n.has(p.parcel_id)) n.delete(p.parcel_id); else n.add(p.parcel_id); return n; })} />
+                    <ParcelTile key={p.parcel_id} i={i} p={p} title={p.parcel_id} on={selected.has(p.parcel_id)} onPick={() => setSelected((s) => { const n = new Set(s); if (n.has(p.parcel_id)) n.delete(p.parcel_id); else n.add(p.parcel_id); return n; })} />
                   ) : (
-                    <ParcelTile key={p.parcel_id} i={i} p={p} href={`${phone ? "/m" : ""}/parcels/${encodeURIComponent(p.parcel_id)}`} note={t(`stage.${p.stage}`)} />
+                    <ParcelTile key={p.parcel_id} i={i} p={p} title={p.parcel_id} href={`${phone ? "/m" : ""}/parcels/${encodeURIComponent(p.parcel_id)}`} note={t(`stage.${p.stage}`)} />
                   ),
                 )}
               </ul>
+              </>
             )}
             {data.parcels.some((p) => p.stage === "ready") ? (
               <Button size="xl" className="mt-5 w-full" disabled={!selected.size || !online} onClick={() => setConfirming(true)}>

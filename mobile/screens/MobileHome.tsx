@@ -7,7 +7,7 @@ import CountUp from "@/components/reactbits/CountUp";
 import { useSession } from "@/components/providers/SessionProvider";
 import { LaundryGlyph, ParcelGlyph } from "@/components/brand/RoleGlyphs";
 import { MonthCalendar } from "@/components/brand/MonthCalendar";
-import { HomeGauge, Rise, squareButton, StartButton, StartList, TaskList } from "@/components/features/home/HomeParts";
+import { AreaSwitch, HomeGauge, MissingList, RecordChecks, Rise, squareButton, StartButton, StartList, TaskList, WaitingList } from "@/components/features/home/HomeParts";
 import { useHome } from "@/components/features/home/useHome";
 import { LayerSheet, originOf, type Origin } from "@/components/ui/LayerSheet";
 import { Loading } from "@/components/ui/Loading";
@@ -16,7 +16,7 @@ import { relative } from "@/lib/client/format";
 import { cn } from "@/lib/utils";
 import { toMobile, TopBar } from "../components/parts";
 
-type Layer = { kind: "calendar" | "alerts" | "start" | "tasks"; origin: Origin };
+type Layer = { kind: "calendar" | "alerts" | "start" | "tasks" | "missing" | "waiting" | "checks"; origin: Origin };
 
 /** Laundry is the light tile, parcels the blue one: told apart before a word is read. */
 function WorkTile({ href, title, value, art, facts, blue, wide }: { href: string; title: string; value: number; art: ReactNode; facts: Array<{ label: string; value: number }>; blue?: boolean; wide?: boolean }) {
@@ -44,7 +44,7 @@ function WorkTile({ href, title, value, art, facts, blue, wide }: { href: string
 /** Everything on one screen; the work list, alerts, calendar and actions open as layers. */
 export function MobileHome() {
   const { me, t, can, lang } = useSession();
-  const { data, error, stale, at, reload, gauge, actions, sync } = useHome("phone");
+  const { data, error, stale, at, reload, gauge, actions, sync, area, setArea } = useHome("phone");
   const [layer, setLayer] = useState<Layer | null>(null);
   const close = useCallback(() => setLayer(null), []);
 
@@ -55,6 +55,12 @@ export function MobileHome() {
     </button>
   );
   const alerts = data?.notifications ?? [];
+  // The second pill answers the first question people ask here: is anything missing, waiting or wrong?
+  const wrong = data?.checks?.reduce((n, c) => n + c.count, 0) ?? 0;
+  const peek: { kind: "missing" | "waiting" | "checks"; n: number; label: string } | null = data?.checks
+    ? { kind: "checks", n: wrong, label: wrong ? t("check.bad") : t("check.good") }
+    : data?.missing ? { kind: "missing", n: data.missing.clothes, label: t("home.missing") }
+    : data?.waiting ? { kind: "waiting", n: data.parcels?.ready ?? data.waiting.length, label: t("dash.ready") } : null;
   const one = !data?.laundry || !data?.parcels;
 
   return (
@@ -65,6 +71,7 @@ export function MobileHome() {
         left={square("calendar", t("dash.month"), CalendarDays)}
         right={square("alerts", `${t("header.notifications")} (${alerts.length})`, Bell, alerts.length > 0)}
       />
+      {area ? <div className="mb-2.5 shrink-0"><AreaSwitch full value={area} onChange={setArea} /></div> : null}
       <StaleBanner stale={stale} at={at} />
       {error && !data ? <LoadError error={error} onRetry={reload} /> : null}
       {!data && !error ? <Loading /> : null}
@@ -83,6 +90,13 @@ export function MobileHome() {
             {data.parcels ? <WorkTile blue wide={one} href="/m/parcels" title={t("nav.parcels")} value={data.parcels.receivedToday} art={<ParcelGlyph size={27} delay={0.2} />} facts={[{ label: t("m.atGate"), value: data.parcels.at_gate }, { label: t("m.ready"), value: data.parcels.ready }]} /> : null}
           </div>
 
+          {peek ? (
+            <button type="button" onClick={(e) => setLayer({ kind: peek.kind, origin: originOf(e) })} className="stage-in flex h-[clamp(52px,7.4dvh,64px)] shrink-0 items-center gap-3 rounded-full border border-border bg-card pl-2 pr-5 text-left text-[15px] font-medium">
+              <span className={cn("num grid h-10 w-10 shrink-0 place-items-center rounded-full text-[14px]", peek.kind === "waiting" ? "bg-brand-soft text-brand" : peek.n ? "bg-danger-soft text-destructive" : "bg-success-soft text-success")}>{peek.kind !== "waiting" && !peek.n ? "✓" : peek.n}</span>
+              <span className="flex-1 truncate">{peek.label}</span>
+              <ArrowRight className="h-5 w-5 text-muted-foreground" aria-hidden="true" />
+            </button>
+          ) : null}
           <button type="button" onClick={(e) => setLayer({ kind: "tasks", origin: originOf(e) })} className="stage-in flex h-[clamp(52px,7.4dvh,64px)] shrink-0 items-center gap-3 rounded-full bg-brand-soft pl-2 pr-5 text-left text-[15px] font-medium transition-transform active:scale-[0.985]" style={{ animationDelay: "280ms" }}>
             <span className="num grid h-10 w-10 shrink-0 place-items-center rounded-full bg-brand text-[14px] text-brand-foreground">{data.tasks.length}</span>
             <span className="flex-1 truncate">{t("dash.whatToDo")}</span>
@@ -98,6 +112,13 @@ export function MobileHome() {
       </LayerSheet>
       <LayerSheet open={layer?.kind === "tasks"} origin={layer?.origin ?? null} onBack={close} title={t("dash.whatToDo")}>
         <div className="mx-auto max-w-[480px] px-4 pb-10"><TaskList tasks={data?.tasks ?? []} link={toMobile} /></div>
+      </LayerSheet>
+      <LayerSheet open={!!peek && layer?.kind === peek.kind} origin={layer?.origin ?? null} onBack={close} title={peek?.kind === "checks" ? t("check.title") : peek?.label ?? ""}>
+        <div className="mx-auto max-w-[480px] px-4 pb-10">
+          {peek?.kind === "missing" && data?.missing ? <MissingList missing={data.missing} /> : null}
+          {peek?.kind === "waiting" && data?.waiting ? <WaitingList waiting={data.waiting} /> : null}
+          {peek?.kind === "checks" && data?.checks ? <RecordChecks checks={data.checks} /> : null}
+        </div>
       </LayerSheet>
       <LayerSheet open={layer?.kind === "alerts"} origin={layer?.origin ?? null} onBack={close} title={t("header.notifications")}>
         <ul className="mx-auto max-w-[480px] space-y-2 px-4 pb-10">

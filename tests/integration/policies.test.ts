@@ -69,7 +69,8 @@ describe("unidentified parcels and photo retention", () => {
     await expectError(h.run(h.actors.security_gate_operator, "parcel.register", { unidentified: true, label_text: "", photo_ref: photo(), gate_location: "G" }), "VALIDATION_ERROR");
     const { result } = await h.run(h.actors.security_gate_operator, "parcel.register", { unidentified: true, label_text: "R. Kumar", photo_ref: photo(), gate_location: "G" });
     const id = String(result.parcel_id);
-    const b = await h.run(h.actors.security_gate_operator, "parcel.batch.create", { parcel_ids: [id], outgoing_count: 1 });
+    const b = await h.run(h.actors.security_gate_operator, "parcel.batch.create", { parcel_ids: [id], outgoing_count: 1, carrier_staff_id: h.actors.warden.staffId });
+    await h.run(h.actors.warden, "parcel.batch.carry", { batch_id: String(b.result.batch_id), count: 1 });
     await h.run(h.actors.parcel_room_operator, "parcel.batch.accept", { batch_id: String(b.result.batch_id), receiving_count: 1 });
     const { store } = await h.runtime.branch("br_blr");
     expect(parcelStage(store.get("Parcels", id)!, Date.now())).toBe("unidentified");
@@ -83,11 +84,18 @@ describe("unidentified parcels and photo retention", () => {
     const h = await createHarness({ settings: wide });
     const ids: string[] = [];
     for (let i = 0; i < 2; i += 1) ids.push(String((await h.run(h.actors.security_gate_operator, "parcel.register", { member_id: "1001", photo_ref: photo(), gate_location: "G" })).result.parcel_id));
-    const b = await h.run(h.actors.security_gate_operator, "parcel.batch.create", { parcel_ids: ids, outgoing_count: 2 });
+    const b = await h.run(h.actors.security_gate_operator, "parcel.batch.create", { parcel_ids: ids, outgoing_count: 2, carrier_staff_id: h.actors.warden.staffId });
+    await h.run(h.actors.warden, "parcel.batch.carry", { batch_id: String(b.result.batch_id), count: 2 });
     await h.run(h.actors.parcel_room_operator, "parcel.batch.accept", { batch_id: String(b.result.batch_id), receiving_count: 2 });
     await h.run(h.actors.parcel_room_operator, "parcel.collect", { member_id: "1001", parcel_ids: ids });
     await h.run(h.actors.hostel_supervisor, "parcel.photo.hold", { parcel_id: ids[1], hold: true, reason: "Student disputes contents" });
     expect((await runHousekeeping(h.runtime, Date.now() + 30 * 86400000)).purged).toBe(0);
+    // Drive refuses the first time: the address must be kept, or the photo would stay there forever.
+    const remove = h.runtime.photos.remove.bind(h.runtime.photos);
+    h.runtime.photos.remove = async () => false;
+    expect((await runHousekeeping(h.runtime, Date.now() + 91 * 86400000)).purged).toBe(0);
+    expect((await h.runtime.branch("br_blr")).store.get("Parcels", ids[0])!.photo_ref).not.toBe("");
+    h.runtime.photos.remove = remove;
     expect((await runHousekeeping(h.runtime, Date.now() + 91 * 86400000)).purged).toBe(1);
     const { store } = await h.runtime.branch("br_blr");
     expect(store.get("Parcels", ids[0])!.photo_ref).toBe("");
@@ -122,7 +130,8 @@ describe("photo needed (camera failed at the gate)", () => {
     await expectError(h.run(h.actors.security_gate_operator, "parcel.register", { member_id: "1001", gate_location: "G" }), "VALIDATION_ERROR");
     const { result } = await h.run(h.actors.security_gate_operator, "parcel.register", { member_id: "1001", photo_missing: true, gate_location: "G" });
     const id = String(result.parcel_id);
-    const b = await h.run(h.actors.security_gate_operator, "parcel.batch.create", { parcel_ids: [id], outgoing_count: 1 });
+    const b = await h.run(h.actors.security_gate_operator, "parcel.batch.create", { parcel_ids: [id], outgoing_count: 1, carrier_staff_id: h.actors.warden.staffId });
+    await h.run(h.actors.warden, "parcel.batch.carry", { batch_id: String(b.result.batch_id), count: 1 });
     await h.run(h.actors.parcel_room_operator, "parcel.batch.accept", { batch_id: String(b.result.batch_id), receiving_count: 1 });
     const { store } = await h.runtime.branch("br_blr");
     expect(parcelStage(store.get("Parcels", id)!, Date.now())).toBe("photo_needed");

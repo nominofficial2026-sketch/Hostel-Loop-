@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 // Cross-platform launcher (Windows, macOS, Linux) for the common ways to run Hostel Loop.
 //   npm run dev:lan    — friends on the same Wi-Fi can open it (prints the addresses)
-//   npm run dev:demo   — with sample staff and records, for a quick look around
 //   npm run dev:fresh  — a brand-new install in a throwaway folder, to try the setup wizard
 //   npm run dev:real   — your real install on this computer (settings kept in ./.hostel-loop)
 //   npm run start:lan  — the production build, reachable on the Wi-Fi
@@ -15,10 +14,6 @@ let args;
 switch (mode) {
   case "dev:lan":
     args = ["next", "dev", "-H", "0.0.0.0", "-p", env.PORT ?? "3000"];
-    break;
-  case "dev:demo":
-    env.HL_SEED_DEMO = "1";
-    args = ["next", "dev", "-p", env.PORT ?? "3000"];
     break;
   case "dev:fresh": {
     const dir = path.join(os.tmpdir(), "hostel-loop-fresh");

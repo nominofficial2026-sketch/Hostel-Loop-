@@ -9,7 +9,6 @@
   "scripts": {
     "dev": "next dev -p 3000",
     "dev:lan": "node scripts/run.mjs dev:lan",
-    "dev:demo": "node scripts/run.mjs dev:demo",
     "dev:fresh": "node scripts/run.mjs dev:fresh",
     "dev:real": "node scripts/run.mjs dev:real",
     "start:lan": "node scripts/run.mjs start:lan",
@@ -18,6 +17,7 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run",
+    "test:data": "vitest run --config tests/support/make-test-data.config.ts",
     "test:e2e": "playwright test",
     "load-test": "node tests/load/run-load-test.mjs",
     "start:loadtest": "next start -p 3100"

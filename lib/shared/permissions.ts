@@ -16,6 +16,7 @@ export const PERMISSIONS = {
   "parcel.view": "See parcels and custody history",
   "parcel.register": "Register parcels at the security gate",
   "parcel.batch.create": "Create gate-to-room transfer batches",
+  "parcel.batch.carry": "Take parcels from the gate and bring them to the parcel room",
   "parcel.batch.accept": "Accept transfer batches into the parcel room",
   "parcel.collect": "Hand parcels to students",
   "parcel.handover": "Hand parcels from the parcel room to staff, and receive them back",
@@ -41,6 +42,16 @@ export const PERMISSIONS = {
 
 export type Permission = keyof typeof PERMISSIONS;
 const ALL_PERMISSIONS = Object.keys(PERMISSIONS) as Permission[];
+
+/**
+ * Hands-on jobs. Managers watch the work and settle problems, but never record it themselves,
+ * so none of these are in a manager's bundle, including the top admin's.
+ */
+export const HANDS_ON: readonly Permission[] = [
+  "laundry.intake", "laundry.return",
+  "parcel.register", "parcel.batch.create", "parcel.batch.carry", "parcel.batch.accept",
+  "parcel.collect", "parcel.handover", "parcel.handover.receive",
+];
 
 export const ROLES = [
   "central_super_admin",
@@ -82,7 +93,7 @@ const VIEW_ALL: Permission[] = [
 ];
 
 export const DEFAULT_ROLE_PERMISSIONS: Record<Role, Permission[]> = {
-  central_super_admin: [...ALL_PERMISSIONS],
+  central_super_admin: ALL_PERMISSIONS.filter((p) => !HANDS_ON.includes(p)),
   branch_admin: [
     ...VIEW_ALL,
     "laundry.cycle.manage",
@@ -99,16 +110,8 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<Role, Permission[]> = {
   hostel_supervisor: [
     "dashboard.view",
     "laundry.view",
-    "laundry.intake",
-    "laundry.return",
     "laundry.cycle.manage",
     "parcel.view",
-    "parcel.register",
-    "parcel.batch.create",
-    "parcel.batch.accept",
-    "parcel.collect",
-    "parcel.handover",
-    "parcel.handover.receive",
     "corrections.ordinary",
     "corrections.override",
     "exceptions.review",
@@ -123,8 +126,6 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<Role, Permission[]> = {
   laundry_supervisor: [
     "dashboard.view",
     "laundry.view",
-    "laundry.intake",
-    "laundry.return",
     "laundry.cycle.manage",
     "corrections.ordinary",
     "corrections.override",
@@ -132,9 +133,10 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<Role, Permission[]> = {
     "students.view",
     "reports.view",
   ],
-  laundry_operator: ["dashboard.view", "laundry.view", "laundry.intake", "laundry.return", "corrections.ordinary", "students.view"],
-  // Wardens sometimes do the laundry counting (confirmed); they can also clear lost-clothes reports.
-  warden: ["dashboard.view", "laundry.view", "laundry.intake", "laundry.return", "corrections.ordinary", "students.view", "parcel.view"],
+  // The laundry worker counts aloud and the warden types the number (confirmed), so workers only see progress.
+  laundry_operator: ["dashboard.view", "laundry.view", "students.view"],
+  // Wardens record laundry in and out, and bring parcels from the gate to the parcel room.
+  warden: ["dashboard.view", "laundry.view", "laundry.intake", "laundry.return", "corrections.ordinary", "students.view", "parcel.view", "parcel.batch.carry", "parcel.batch.accept"],
   security_gate_operator: [
     "dashboard.view",
     "parcel.view",
@@ -199,7 +201,7 @@ export const NAV: NavEntry[] = [
   { key: "nav.pending", href: "/pending", icon: "Inbox", group: "overview", any: ["dashboard.view"] },
   { key: "nav.laundry", href: "/laundry", icon: "Shirt", group: "operations", any: ["laundry.intake", "laundry.return", "laundry.view"] },
   { key: "nav.parcels", href: "/parcels", icon: "Package", group: "operations", any: ["parcel.register", "parcel.collect", "parcel.view"] },
-  { key: "nav.transfers", href: "/transfers", icon: "ArrowLeftRight", group: "operations", any: ["parcel.batch.create", "parcel.batch.accept", "parcel.handover", "parcel.handover.receive"] },
+  { key: "nav.transfers", href: "/transfers", icon: "ArrowLeftRight", group: "operations", any: ["parcel.batch.create", "parcel.batch.carry", "parcel.batch.accept", "parcel.handover", "parcel.handover.receive"] },
   { key: "nav.search", href: "/search", icon: "Search", group: "records", any: ["students.view", "parcel.view", "laundry.view"] },
   { key: "nav.activity", href: "/activity", icon: "History", group: "records", any: ["dashboard.view"] },
   { key: "nav.students", href: "/admin/students", icon: "Users", group: "management", any: ["students.edit", "students.import"] },

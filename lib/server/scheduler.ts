@@ -42,7 +42,8 @@ export async function runHousekeeping(runtime: Runtime, now = Date.now()): Promi
       .filter((p) => p.status === "collected" && str(p.photo_ref) && !str(p.photo_purged_at) && str(p.photo_hold) !== "true" && Date.parse(str(p.collected_at)) + days * 86400000 <= now)
       .slice(0, 50);
     for (const p of due) {
-      await runtime.photos.remove(str(p.photo_ref));
+      // Drive refused or could not be reached: keep the address, so the next round tries again.
+      if (!(await runtime.photos.remove(str(p.photo_ref)))) continue;
       await handle.writer.submit((tx) => {
         const cur = tx.get("Parcels", str(p.parcel_id));
         if (!cur || str(cur.photo_hold) === "true" || str(cur.photo_purged_at)) return; // hold placed meanwhile
@@ -55,9 +56,28 @@ export async function runHousekeeping(runtime: Runtime, now = Date.now()): Promi
   return { expired, purged };
 }
 
+const EVERY = 60 * 60 * 1000;
+let lastRun = 0;
+let running = false;
+
+/**
+ * Called on every signed-in request. Google's free hosting gives the server no processor time
+ * between requests, so the hourly timer alone may never fire there; being used is what keeps it tidy.
+ */
+export function housekeepIfDue(runtime: Runtime, now = Date.now()): void {
+  if (running || now - lastRun < EVERY || !runtime.lease.isValid()) return;
+  running = true;
+  lastRun = now;
+  void runHousekeeping(runtime)
+    .catch(() => undefined)
+    .finally(() => {
+      running = false;
+    });
+}
+
 export function startHousekeeping(runtime: Runtime): void {
   const g = globalThis as unknown as { __hlHousekeeping?: NodeJS.Timeout };
   if (g.__hlHousekeeping) clearInterval(g.__hlHousekeeping);
-  g.__hlHousekeeping = setInterval(() => void runHousekeeping(runtime).catch(() => undefined), 60 * 60 * 1000);
+  g.__hlHousekeeping = setInterval(() => housekeepIfDue(runtime), EVERY);
   g.__hlHousekeeping.unref?.();
 }

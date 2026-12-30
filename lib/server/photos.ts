@@ -23,7 +23,7 @@ export interface PhotoStore {
   readonly kind: "local" | "drive";
   save(input: { buffer: Buffer; branchCode: string; clientKey: string }): Promise<StoredPhoto>;
   read(ref: string): Promise<Buffer | null>;
-  /** Permanently removes the file (retention policy). Returns false if it was already gone. */
+  /** Permanently removes the file (retention policy). True when it no longer exists; false when it could not be deleted, so the caller keeps the address and tries again. */
   remove(ref: string): Promise<boolean>;
   health(): Promise<{ ok: boolean; detail: string }>;
 }
@@ -80,8 +80,8 @@ class LocalPhotoStore implements PhotoStore {
     try {
       await unlink(path.join(this.dir, `${m[1]}.jpg`));
       return true;
-    } catch {
-      return false;
+    } catch (error) {
+      return (error as NodeJS.ErrnoException).code === "ENOENT";
     }
   }
   async health() {
@@ -147,8 +147,9 @@ class DrivePhotoStore implements PhotoStore {
     try {
       await this.drive.files.delete({ fileId: m[1], supportsAllDrives: true });
       return true;
-    } catch {
-      return false;
+    } catch (error) {
+      const status = (error as { response?: { status?: number }; status?: number }).response?.status ?? (error as { status?: number }).status;
+      return status === 404;
     }
   }
   async health() {

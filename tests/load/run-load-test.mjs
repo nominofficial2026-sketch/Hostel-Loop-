@@ -10,10 +10,10 @@
  *   node tests/load/run-load-test.mjs --base http://127.0.0.1:3100 --data .data-loadtest --minutes 3
  *
  * Workflows per role:
- *   laundry_operator      — intake room batches (4 students), later exact returns; 10% of
+ *   warden                — intake room batches (4 students), later exact returns; 10% of
  *                           submissions are replayed with the same operation ID (network retry);
  *                           some VUs deliberately race on the SAME student (duplicate guard).
- *   security_gate_operator— photo upload + parcel registration, then counted batch to the room.
+ *   security_gate_operator— photo upload + parcel registration, then counted batch to a warden, who carries it.
  *   parcel_room_operator  — accepts pending batches with the right count.
  *   everyone              — dashboard polling every ~30 s.
  * Afterwards the persisted spreadsheet snapshot is inspected for duplicates and lost records.
@@ -102,7 +102,7 @@ function pngBuffer(seed) {
 }
 
 let cycleId = "";
-const expected = { intakeAccepted: 0, returnsAccepted: 0, parcelsRegistered: 0, batchesAccepted: 0, raceAttempts: 0 };
+const expected = { intakeAccepted: 0, returnsAccepted: 0, parcelsRegistered: 0, batchesCarried: 0, batchesAccepted: 0, raceAttempts: 0 };
 
 async function laundryVU(s, index) {
   const base = creds.studentBase + index * creds.studentsPerStaff;
@@ -162,15 +162,28 @@ async function gateVU(s, index) {
       }
       await sleep(jitter(4000, 10000));
     }
-    if (registered.length) await s.op("parcel.batch.create", "parcel.batch.create", { parcel_ids: registered, outgoing_count: registered.length });
+    const carrier = registered.length ? (await s.get("read.transfers", "/api/data/transfers"))?.data?.carriers?.[index % 5]?.staff_id : null;
+    if (carrier) await s.op("parcel.batch.create", "parcel.batch.create", { parcel_ids: registered, outgoing_count: registered.length, carrier_staff_id: carrier });
     await sleep(jitter(5000, 12000));
+  }
+}
+
+/** The warden a batch was given to counts it at the gate and carries it. */
+async function carryVU(s) {
+  while (Date.now() < END) {
+    const t = await s.get("read.transfers", "/api/data/transfers");
+    for (const b of (t?.data?.batches ?? []).filter((x) => x.carrier_mine && x.status === "pending")) {
+      const r = await s.op("parcel.batch.carry", "parcel.batch.carry", { batch_id: b.batch_id, count: b.parcel_ids?.length ?? b.outgoing_count });
+      if (r?.ok && r.data.status === "applied" && r.data.result.status === "carried") expected.batchesCarried += 1;
+    }
+    await sleep(jitter(8000, 16000));
   }
 }
 
 async function roomVU(s) {
   while (Date.now() < END) {
     const t = await s.get("read.transfers", "/api/data/transfers");
-    const batches = (t?.data?.batches ?? []).filter((b) => b.status === "pending");
+    const batches = (t?.data?.batches ?? []).filter((b) => b.status === "carried");
     if (batches.length) {
       const b = batches[Math.floor(Math.random() * batches.length)];
       const r = await s.op("parcel.batch.accept", "parcel.batch.accept", { batch_id: b.batch_id, receiving_count: b.outgoing_count });
@@ -210,7 +223,8 @@ async function main() {
   const started = Date.now();
   await Promise.all(
     sessions.flatMap(({ s, role }, i) => [
-      role === "laundry_operator" ? laundryVU(s, i) : role === "security_gate_operator" ? gateVU(s, i) : roomVU(s),
+      role === "warden" ? laundryVU(s, i) : role === "security_gate_operator" ? gateVU(s, i) : roomVU(s),
+      ...(role === "warden" ? [carryVU(s)] : []),
       poller(s),
     ]),
   );

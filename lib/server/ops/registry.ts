@@ -24,6 +24,7 @@ export const HANDLERS: Record<OperationType, OpHandler<any, any, any>> = {
   "parcel.photo.add": parcels.photoAdd,
   "parcel.batch.create": parcels.batchCreate,
   "parcel.batch.cancel": parcels.batchCancel,
+  "parcel.batch.carry": parcels.batchCarry,
   "parcel.batch.accept": parcels.batchAccept,
   "parcel.release": parcels.release,
   "parcel.collect": parcels.collect,

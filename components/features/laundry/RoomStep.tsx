@@ -26,9 +26,14 @@ export function RoomStep({ mode, draft, ctx, directory, onChange, onFinished }: 
   const [phase, setPhase] = useState<"member" | "count">("member");
   const [member, setMember] = useState("");
   const [count, setCount] = useState("");
-  const [message, setMessage] = useState<{ tone: "danger" | "warn" | "info"; text: string; supervisor?: boolean } | null>(null);
+  const [message, setMessage] = useState<{ tone: "danger" | "warn" | "info"; text: string } | null>(null);
   const [checking, setChecking] = useState(false);
   const [duplicate, setDuplicate] = useState<{ intake_id: string; member_id: string } | null>(null);
+  const [differs, setDiffers] = useState<{ higher: boolean; again: boolean } | null>(null);
+  const checkAgain = () => {
+    setDiffers(null);
+    setCount("");
+  };
   const [summary, setSummary] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -97,8 +102,7 @@ export function RoomStep({ mode, draft, ctx, directory, onChange, onFinished }: 
           if (r.result === "lower" || r.result === "higher") {
             const attempts = (draft.attempts[memberId!] ?? 0) + 1;
             onChange({ ...draft, attempts: { ...draft.attempts, [memberId!]: attempts } });
-            // The typed number stays on screen as an unsubmitted draft while the worker recounts.
-            return setMessage({ tone: "danger", text: attempts >= 2 ? t("laundry.informHelp") : r.result === "lower" ? t("laundry.lower") : t("laundry.higher"), supervisor: attempts >= 2 });
+            return setDiffers({ higher: r.result === "higher", again: attempts >= 2 });
           }
           if (r.result === "no_intake") return setMessage({ tone: "danger", text: t("laundry.noIntake") });
           if (r.result === "already_returned") return setMessage({ tone: "warn", text: t("laundry.alreadyReturned") });
@@ -119,15 +123,18 @@ export function RoomStep({ mode, draft, ctx, directory, onChange, onFinished }: 
   // lost-clothes report (kept 30 days). Works offline too; the server re-checks on sync.
   async function inform() {
     try {
-      const res = await submitOperation(
+      const res = await submitOperation<{ difference: number }>(
         "laundry.lost.report",
         { cycle_id: draft.cycleId, floor_id: draft.floorId, room: draft.room, member_id: memberId!, returned_count: Number(count) || 0 },
         { label: `${t("lost.title")} · ${memberId}`, offline: true },
       );
-      toastManager.add({ title: res.kind === "queued" ? t("state.saved_locally") : t("laundry.informed"), description: `${memberId}`, type: "success" });
+      const n = res.kind === "queued" ? 0 : res.outcome.result.difference;
+      toastManager.add({ title: res.kind === "queued" ? t("state.saved_locally") : `${memberId} · ${Math.abs(n)} ${n < 0 ? t("lost.missing") : t("lost.extra")}`, type: "success" });
+      setDiffers(null);
       resetEntry();
       roomEntries.reload();
     } catch (e) {
+      setDiffers(null);
       setMessage({ tone: "danger", text: (e as Error).message });
     }
   }
@@ -210,6 +217,27 @@ export function RoomStep({ mode, draft, ctx, directory, onChange, onFinished }: 
     <>
       <ConfirmDialog question={leaving ? { title: t("laundry.leaveTitle"), detail: t("laundry.leaveDetail"), action: t("laundry.leave"), run: () => onChange(null) } : null} onClose={() => setLeaving(false)} />
 
+      {/* The count differs: check again first; from the second time on it can also be saved as it is. */}
+      <Dialog open={!!differs} onOpenChange={(o) => !o && checkAgain()}>
+        <DialogPopup>
+          <DialogHeader>
+            <DialogTitle>{t("laundry.diffTitle")}</DialogTitle>
+            <DialogDescription>{differs?.again ? t("laundry.stillDiff") : differs?.higher ? t("laundry.higher") : t("laundry.lower")}</DialogDescription>
+          </DialogHeader>
+          <DialogPanel>
+            <div className="flex items-center justify-between rounded-[20px] bg-danger-soft px-5 py-4 text-destructive">
+              <span className="font-display text-[22px] leading-none">{memberId}</span>
+              <span className="font-display text-[40px] leading-none">{count}</span>
+            </div>
+          </DialogPanel>
+          <DialogFooter>
+            {/* First in the page, so Enter counts again instead of saving clothes as missing by habit. */}
+            <Button size="xl" className="sm:order-last" onClick={checkAgain}>{t("laundry.checkAgain")}</Button>
+            {differs?.again ? <Button size="xl" variant="outline" onClick={() => void inform()}>{differs.higher ? t("laundry.saveExtra") : t("laundry.saveMissing")}</Button> : null}
+          </DialogFooter>
+        </DialogPopup>
+      </Dialog>
+
       {/* Duplicate Member ID in this cycle → ask whether this is a correction */}
       <Dialog open={!!duplicate} onOpenChange={(o) => !o && setDuplicate(null)}>
         <DialogPopup>
@@ -280,7 +308,7 @@ export function RoomStep({ mode, draft, ctx, directory, onChange, onFinished }: 
           <p className={cn("min-h-5 truncate text-[14px]", memberStep && "text-muted-foreground")}>{memberStep ? known?.name : [memberId, known?.name].filter(Boolean).join(" · ")}</p>
         </section>
         <div id="entry-msg" aria-live="polite" className="shrink-0">
-          {message ? <Alert tone={message.tone} className="mt-2" action={message.supervisor ? <Button size="sm" onClick={() => void inform()}>{t("laundry.inform")}</Button> : undefined}>{message.text}</Alert> : null}
+          {message ? <Alert tone={message.tone} className="mt-2">{message.text}</Alert> : null}
           {!online ? <p className="mt-2 flex items-center justify-center gap-2 text-[13px] text-warning"><CloudOff className="h-4 w-4" aria-hidden="true" /> {t("sync.offline")}</p> : null}
         </div>
         <div className="mt-2.5 shrink-0">{memberStep ? <MemberKeypad value={member} onKey={press} disabled={checking} /> : <Keypad onKey={press} disabled={checking} />}</div>
@@ -327,7 +355,7 @@ export function RoomStep({ mode, draft, ctx, directory, onChange, onFinished }: 
             note={memberStep ? known?.name : [memberId, known?.name].filter(Boolean).join(" · ")}
           />
           <div aria-live="polite" className="empty:-mt-3">
-            {message ? <Alert tone={message.tone} action={message.supervisor ? <Button size="lg" onClick={() => void inform()}>{t("laundry.inform")}</Button> : undefined}>{message.text}</Alert> : null}
+            {message ? <Alert tone={message.tone}>{message.text}</Alert> : null}
             {!online ? <p className="flex items-center justify-center gap-2 text-[14px] text-warning"><CloudOff className="h-4 w-4" aria-hidden="true" /> {t("sync.offline")}</p> : null}
           </div>
           {memberStep ? <MemberKeypad value={member} onKey={press} disabled={checking} /> : <Keypad onKey={press} disabled={checking} />}

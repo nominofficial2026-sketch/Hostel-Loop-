@@ -1,4 +1,4 @@
-import { computeAvailableFrom, parseClock, zonedParts } from "@/lib/shared/time";
+import { computeAvailableFrom, localDateKey, parseClock, zonedParts } from "@/lib/shared/time";
 import { parcelStage } from "@/lib/shared/parcel-status";
 import type { Rec, Tx } from "../db/store";
 import { AppError } from "../errors";
@@ -57,6 +57,15 @@ function nextParcelId(ctx: OpContext, tx: Tx): string {
     if (id.startsWith(prefix)) max = Math.max(max, Number(id.slice(prefix.length)) || 0);
   }
   return `${prefix}${String(max + 1).padStart(3, "0")}`;
+}
+
+/**
+ * Batches are numbered from 1 each day. A batch is sealed the moment it is made: its parcels are
+ * fixed, and anything that arrives afterwards waits at the gate for the next number.
+ */
+export function nextBatchNo(batches: Rec[], now: number, timeZone: string): number {
+  const today = localDateKey(now, timeZone);
+  return 1 + batches.filter((b) => localDateKey(str(b.created_at), timeZone) === today).reduce((max, b) => Math.max(max, num(b.batch_no)), 0);
 }
 
 function awaitingTransferNotice(fx: Effects, count: number): void {
@@ -127,7 +136,7 @@ export const correct: OpHandler<{ parcel_id: string; member_id: string; reason: 
   },
 };
 
-export const batchCreate: OpHandler<{ parcel_ids: string[]; outgoing_count: number; note?: string }> = {
+export const batchCreate: OpHandler<{ parcel_ids: string[]; outgoing_count: number; carrier_staff_id: string; note?: string }> = {
   scope: "branch",
   permission: ["parcel.batch.create"],
   run(ctx, tx, p, fx) {
@@ -137,7 +146,13 @@ export const batchCreate: OpHandler<{ parcel_ids: string[]; outgoing_count: numb
     if (p.outgoing_count !== parcels.length) {
       throw new AppError(422, "COUNT_MISMATCH", `You selected ${parcels.length} parcel record(s) but counted ${p.outgoing_count} package(s). Check the packages before sending.`, { retryable: false });
     }
+    const row = ctx.runtime.central.get("Staff", p.carrier_staff_id);
+    const carrier = row ? actorFromStaff(ctx.runtime, row) : null;
+    if (!carrier || carrier.branchId !== ctx.branchId || !carrier.permissions.has("parcel.batch.carry")) {
+      throw new AppError(422, "INVALID_CARRIER", "Choose the warden who is taking the parcels.", { retryable: false });
+    }
     const batchId = newId("bat");
+    const batchNo = nextBatchNo(tx.all("ParcelBatches"), ctx.now, ctx.timeZone);
     tx.insert("ParcelBatches", {
       batch_id: batchId,
       origin_location: "gate",
@@ -147,19 +162,45 @@ export const batchCreate: OpHandler<{ parcel_ids: string[]; outgoing_count: numb
       created_at: ctx.nowIso,
       created_by: ctx.actor.staffId,
       status: "pending",
+      carrier_staff: p.carrier_staff_id,
+      batch_no: batchNo,
       attempts: 0,
       note: p.note ?? "",
       updated_at: ctx.nowIso,
     });
     for (const parcel of parcels) {
       tx.update("Parcels", str(parcel.parcel_id), { status: "in_transit", batch_id: batchId, updated_at: ctx.nowIso });
-      custody(ctx, tx, { parcelId: str(parcel.parcel_id), type: "batched", from: "gate", to: "in_transit", fromStaff: ctx.actor.staffId, ref: batchId });
+      custody(ctx, tx, { parcelId: str(parcel.parcel_id), type: "batched", from: "gate", to: "in_transit", fromStaff: ctx.actor.staffId, toStaff: p.carrier_staff_id, ref: batchId });
     }
-    fx.audit("parcel.batch.created", "ParcelBatch", batchId, null, { parcel_ids: p.parcel_ids, outgoing_count: p.outgoing_count });
-    fx.notify({ audience: "parcel.batch.accept", kind: "batch_waiting", title: "Transfer batch on its way", body: `${p.outgoing_count} parcel(s) sent from the gate. Count them before accepting.`, recordType: "ParcelBatch", recordId: batchId, dedupeKey: `batch:${batchId}` });
+    fx.audit("parcel.batch.created", "ParcelBatch", batchId, null, { parcel_ids: p.parcel_ids, outgoing_count: p.outgoing_count, carrier_staff: p.carrier_staff_id, batch_no: batchNo });
+    fx.notify({ audience: `staff:${p.carrier_staff_id}`, kind: "batch_to_carry", title: "Parcels to take from the gate", body: `${ctx.actor.name} has parcels for you. Count them and confirm.`, recordType: "ParcelBatch", recordId: batchId, dedupeKey: `carry:${batchId}` });
     const remaining = tx.filter("Parcels", (r) => r.status === "at_gate").length;
     if (remaining === 0) fx.resolveNotifications("parcels-awaiting-transfer");
-    return { batch_id: batchId, count: p.outgoing_count };
+    return { batch_id: batchId, batch_no: batchNo, count: p.outgoing_count };
+  },
+};
+
+/** The warden counts at the gate and confirms taking the parcels. From here the warden is responsible for them. */
+export const batchCarry: OpHandler<{ batch_id: string; count: number }> = {
+  scope: "branch",
+  permission: ["parcel.batch.carry"],
+  run(ctx, tx, p, fx) {
+    const batch = tx.get("ParcelBatches", p.batch_id);
+    if (!batch) throw new AppError(404, "BATCH_NOT_FOUND", "Batch not found.", { retryable: false });
+    if (batch.carrier_staff !== ctx.actor.staffId) throw new AppError(403, "NOT_CARRIER", "These parcels were given to someone else.", { retryable: false });
+    if (batch.status !== "pending") throw new AppError(409, "BATCH_CLOSED", "These parcels are no longer waiting at the gate.", { retryable: false });
+    if (p.count !== num(batch.outgoing_count)) {
+      // Both people are still at the gate, so they simply count again; nothing moves until it matches.
+      tx.update("ParcelBatches", p.batch_id, { attempts: num(batch.attempts) + 1, updated_at: ctx.nowIso });
+      fx.audit("parcel.batch.count_mismatch", "ParcelBatch", p.batch_id, null, { at: "gate", counted: p.count });
+      return { batch_id: p.batch_id, status: "mismatch" };
+    }
+    tx.update("ParcelBatches", p.batch_id, { status: "carried", carried_at: ctx.nowIso, updated_at: ctx.nowIso });
+    for (const id of listOf(batch.parcel_ids)) custody(ctx, tx, { parcelId: id, type: "carried", from: "gate", to: `staff:${ctx.actor.staffId}`, fromStaff: str(batch.created_by), toStaff: ctx.actor.staffId, ref: p.batch_id });
+    fx.resolveNotifications(`carry:${p.batch_id}`);
+    fx.notify({ audience: "parcel.batch.accept", kind: "batch_waiting", title: "Parcels on the way", body: `${ctx.actor.name} is bringing parcels from the gate. Count them in the parcel room.`, recordType: "ParcelBatch", recordId: p.batch_id, dedupeKey: `batch:${p.batch_id}` });
+    fx.audit("parcel.batch.carried", "ParcelBatch", p.batch_id, { status: "pending" }, { status: "carried" });
+    return { batch_id: p.batch_id, status: "carried", count: p.count };
   },
 };
 
@@ -177,6 +218,7 @@ export const batchCancel: OpHandler<{ batch_id: string; reason: string }> = {
       custody(ctx, tx, { parcelId: id, type: "batch_cancelled", from: "in_transit", to: "gate", ref: p.batch_id, note: p.reason });
     }
     fx.resolveNotifications(`batch:${p.batch_id}`);
+    fx.resolveNotifications(`carry:${p.batch_id}`);
     fx.audit("parcel.batch.cancelled", "ParcelBatch", p.batch_id, { status: batch.status }, { status: "cancelled" }, p.reason);
     awaitingTransferNotice(fx, tx.filter("Parcels", (r) => r.status === "at_gate").length);
     return { batch_id: p.batch_id, status: "cancelled" };
@@ -189,7 +231,9 @@ export const batchAccept: OpHandler<{ batch_id: string; receiving_count: number 
   run(ctx, tx, p, fx) {
     const batch = tx.get("ParcelBatches", p.batch_id);
     if (!batch) throw new AppError(404, "BATCH_NOT_FOUND", "Batch not found.", { retryable: false });
-    if (batch.status !== "pending" && batch.status !== "discrepancy") throw new AppError(409, "BATCH_CLOSED", "This batch is no longer waiting for acceptance.", { retryable: false });
+    // Batches made before wardens confirmed at the gate have no carrier and may still be received.
+    if (batch.status === "pending" && str(batch.carrier_staff)) throw new AppError(409, "NOT_TAKEN_YET", "The warden has not confirmed taking these parcels from the gate yet.", { retryable: false });
+    if (!["pending", "carried", "discrepancy"].includes(str(batch.status))) throw new AppError(409, "BATCH_CLOSED", "This batch is no longer waiting for acceptance.", { retryable: false });
     const ids = listOf(batch.parcel_ids);
     const expected = num(batch.outgoing_count);
     if (p.receiving_count !== expected || ids.length !== expected) {
@@ -208,7 +252,7 @@ export const batchAccept: OpHandler<{ batch_id: string; receiving_count: number 
       const availableFrom = computeAvailableFrom({ receivedAt: Date.parse(str(parcel.received_at)), acceptedAt: ctx.now, schedule });
       const after = tx.update("Parcels", id, { status: "in_room", available_from: availableFrom === null ? "" : new Date(availableFrom).toISOString(), updated_at: ctx.nowIso });
       if (parcelStage(after, ctx.now) === "ready") ready += 1;
-      custody(ctx, tx, { parcelId: id, type: "transfer_accepted", from: "in_transit", to: "parcel_room", fromStaff: str(batch.created_by), toStaff: ctx.actor.staffId, ref: p.batch_id });
+      custody(ctx, tx, { parcelId: id, type: "transfer_accepted", from: "in_transit", to: "parcel_room", fromStaff: str(batch.carrier_staff) || str(batch.created_by), toStaff: ctx.actor.staffId, ref: p.batch_id });
     }
     tx.update("ParcelBatches", p.batch_id, { status: "accepted", receiving_count: p.receiving_count, received_at: ctx.nowIso, received_by: ctx.actor.staffId, updated_at: ctx.nowIso });
     for (const exc of tx.filter("Exceptions", (e) => e.record_id === p.batch_id && e.status !== "resolved")) {

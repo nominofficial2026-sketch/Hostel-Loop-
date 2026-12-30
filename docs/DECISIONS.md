@@ -46,8 +46,8 @@ Until a policy is approved, the app uses a safe, non-destructive state (pending,
 | 10 | Post-15-minute correction approval | Data correctness vs audit | Author-only corrections within the window (confirmed 15 min, configurable). Afterwards the worker is told to contact the supervisor. The `corrections.override` permission exists but **is granted to no role** | Define who may correct after the window and what evidence is recorded |
 | 11 | Exact central vs branch import permissions | Student data control | Branch Admin and Central Super Admin hold `students.import`; Hostel Supervisor can edit single records. All configurable in the RolePermissions tab | Confirm with the institution |
 | 12 | Authoritative student data source and format | Member ID validation | CSV import with preview-and-confirm (template: `member_id,display_name,room,floor,status`). Member ID validation is permissive (1–24 letters/digits/hyphens). **No connection to any private Gurukul system** | Identify the system of record and an export owner |
-| 13 | Authentication provider | Security, onboarding | Individual staff ID + password (scrypt, lockout, 20-minute idle sign-out, revocation). Google Workspace sign-in is **not** implemented | Add Google Workspace OIDC for staff with institutional accounts, keeping passwords for staff without email |
-| 14 | Parcel photo retention | Privacy vs disputes | Photos are **never deleted automatically**. Archive exports leave source rows in place | Approve a retention period plus a dispute-hold rule, then implement deletion with hold checks |
+| 13 | Authentication provider | Security, onboarding | **Resolved:** Staff ID + 6-digit PIN for everyone | – |
+| 14 | Parcel photo retention | Privacy vs disputes | **Resolved:** deleted 90 days after collection unless on hold (`lib/server/scheduler.ts`). Known gaps are in BRANCH-INDEPENDENCE-REPORT.md, section 2 | – |
 | 15 | Measured capacity at 100+ users on real Google Sheets | Production readiness | Measured on a simulated quota only (see LOAD-TEST-REPORT.md) | Repeat the load test against a non-production Google workspace before go-live |
 
 Other items found during the build:
@@ -90,7 +90,7 @@ Other items found during the build:
 | Google connection | "Sign in with Google" with the `drive.file` scope only — the app sees only files it created | Admin must press "Publish app" on an External consent screen, or Google expires access after 7 days (the wizard says so) |
 | Install config | One AES-256-GCM encrypted `install.json` (key from SESSION_SECRET) in HL_CONFIG_DIR | Holds keys and spreadsheet IDs only — no operational records; Sheets stays the only database |
 | Go live | Fresh, empty records spreadsheet for every branch (practice sheet kept, renamed "(practice)"); staff created while testing are **paused, not deleted**; setup closes permanently | Safe default for the unanswered survey question; reversible for staff |
-| Member IDs | Shaped like AG0137 (letters then digits); validation accepts 1–24 letters/digits; keypad shows letters first, then numbers | Demo data now uses AG0101… |
+| Member IDs | Shaped like AG0137 (letters then digits); validation accepts 1–24 letters/digits; keypad shows letters first, then numbers | Test data uses AG0101… |
 | Camera | App's own permission card before the browser's; camera only (no microphone or location) | Asking for unused permissions erodes trust and is flagged by browsers/Play |
 | Label reading | On-device (Tesseract.js, English), photo cropped to the tracked parcel, Member ID auto-filled when found; text saved as label text | Not verified with a live camera in this environment; language data is fetched by the browser on first use |
 | Theme accent | Blob blue #0400ff for active/selected/focus/progress only; black and white stay the majority | |
@@ -118,3 +118,13 @@ Other items found during the build:
 ## n8n (not built yet, waiting for the owner's guidance)
 
 n8n must not write into the spreadsheets directly: that skips the single writer, the permission checks and the audit history. It should call Hostel Loop, or only read. Messages to students, parents or staff outside the app need the owner's approval first.
+
+## Working rules confirmed by the owner (30 December 2026)
+
+- The worker counts, the warden records laundry in and out.
+- A different return count: check again; if still different, check again or save it as missing.
+- The guard gives parcels to the warden. The warden confirms at the gate and verifies in the parcel room.
+- Parcels that arrive after a batch is given belong to the next batch of the day.
+- Laundry and parcels have separate dashboards. Supervisor, in-charge and administrator see both but do no tasks.
+
+Assumed until the owner answers: parcel room staff may also receive a batch; the parcel room worker (not the warden) hands parcels to students; the printed list shows student names.

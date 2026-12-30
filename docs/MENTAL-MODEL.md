@@ -21,10 +21,10 @@ Many users have little computer experience, work standing up, and share a tablet
 
 ## 3. Follow one tap from screen to sheet
 
-A worker returns 12 clothes:
+The warden records 12 clothes coming back:
 
 ```
-components/features/laundry/RoomStep.tsx      worker types ID and count, confirms the room
+components/features/laundry/RoomStep.tsx      warden types ID and count, confirms the room
 lib/client/submit.ts  submitOperation()       online → send; offline → encrypted queue on the device
 app/api/ops/route.ts                          who is signed in? is the screen locked?
 lib/server/ops/dispatch.ts                    known type → permission → branch → payload shape → already done?
@@ -50,9 +50,9 @@ If the answer is lost on the way back, the device sends the same `operation_id` 
 | Any text staff see | `lib/shared/i18n.ts`, always in en, kn and hi |
 | Colours and themes | `app/globals.css` (base), `lib/shared/look.ts` (themes) |
 | Sidebar, header, lock screen | `components/shell/` |
-| Sign-in and opening animation | `components/features/sign-in/`, `components/brand/BlobCurtain.tsx` |
+| Sign-in and opening animation | `components/features/sign-in/`, `components/brand/BlobCurtain.tsx` (opening, phone wave), `BlobOcean.tsx` with `lib/client/water.ts` (simulated ocean on tablet and desktop) |
 | Setup wizard | `components/features/setup/Setup.tsx`, `lib/server/setup.ts`, `lib/server/install.ts` |
-| Timed clean-up (old photos, expired reports) | `lib/server/scheduler.ts` |
+| Clean-up (old photos, expired reports), hourly and also when the app is used | `lib/server/scheduler.ts` |
 
 ## 5. Adding a new action
 
@@ -72,10 +72,15 @@ Older spreadsheets already hold real records, so only **add**: new tabs, or new 
 
 ## 7. Rules of the hostel, as coded
 
-- **Laundry return is blind.** A wrong count is refused without showing the right number. After a second mismatch the worker taps *Inform*, which opens a lost-clothes report kept 30 days.
+- **The warden records laundry, the worker counts aloud.** Workers (`laundry_operator`) can only look.
+- **Laundry return is blind.** A wrong count opens a popup that never shows the right number. From the second mismatch it can also be saved as missing, which opens a lost-clothes report kept 30 days.
 - **A laundry round closes only when every student matches** or has a report.
 - **Own mistakes** can be fixed for 15 minutes; supervisors can fix ordinary entries later, with a reason.
-- **Parcels sent from the gate are counted twice.** If the parcel room counts a different number, the batch stays pending and supervisors are alerted.
+- **Gate → warden → parcel room, counted three times.** `parcel.batch.create` (guard, names the warden), `parcel.batch.carry` (warden at the gate), `parcel.batch.accept` (parcel room). A wrong number moves nothing.
+- **A batch is sealed when it is made** and numbered from 1 each day (`nextBatchNo`). Later parcels always wait for the next batch.
+- **Managers only watch.** The jobs in `HANDS_ON` (`lib/shared/permissions.ts`) are in no manager role, not even the top admin.
+- **Laundry and parcels are separate dashboards.** Someone who works in both (a warden) switches; only managers see both at once (`useHome.ts`).
+- **Record checks** (`recordChecks` in `queries.ts`) compare saved rows with each other for managers. They only read.
 - **Collection:** parcels accepted by 5:30 PM can be collected 6–8 PM the same day; later ones wait for the next window. Each branch can change these times.
 - **No photo, no handover** to the student. An unknown Member ID is registered as *unidentified* and cannot be collected until a supervisor assigns it.
 - **Photos are deleted 90 days after collection** unless a supervisor puts a hold on them.
@@ -104,7 +109,8 @@ The owner cares a great deal about this. Agreed so far:
 - Desktop fills the window and has a floating sidebar card; tablets have a rail; phones a bottom bar.
 - The logo is a line drawing of a shirt and a box, drawn once. It never loops.
 - Animate only `transform` and `opacity`, easing `cubic-bezier(0.32, 0.72, 0, 1)`; anything else stutters on cheap tablets.
-- Plain words (no "batch", "custody", "sync conflict" on worker screens) and 12-hour times.
+- Settings pages show what is set now, one line each; a tap asks one question with big answers (`components/features/admin/SimpleSettings.tsx`). Never a form full of boxes.
+- Plain words (no "custody", "sync conflict" on worker screens) and 12-hour times.
 
 Check at 390, 820, 1180, 1280, 1920 and 2560 px, in light and dark, before calling a screen finished.
 
@@ -114,6 +120,9 @@ Check at 390, 820, 1180, 1280, 1920 and 2560 px, in light and dark, before calli
 - **Never delete `.next` while the dev server runs.** Every page then fails with error 500. Stop, delete, start.
 - **After a hard stop, saving is refused for up to a minute** ("just starting up"). The old lease has to run out. This is correct behaviour.
 - **CSS outside a layer beats every Tailwind class.** Put general rules in `@layer base`.
+- **Test data copied from a running server also copies its lease**, so the copy refuses to save for up to a minute. That is correct; wait for `/api/health` to say `"writer":true`.
+- **A dev server upgrades its data as soon as `schema.ts` changes.** Add all new columns in one edit, or its local file is marked as upgraded with some missing.
+- **Open the dev server as `localhost`, not `127.0.0.1`.** Next.js blocks the second in development and the page never starts.
 - `col-span-*` resets `col-start-*`; use `[grid-column:10/span_3]`.
 - Letter-by-letter animation breaks Kannada and Hindi letters. Animate whole words for them.
 - `components/reactbits`, `components/swishy`, `lib/swishy-motion` and some of `components/ui` are third-party source. Theme them with props; do not rewrite them.
@@ -123,13 +132,23 @@ Check at 390, 820, 1180, 1280, 1920 and 2560 px, in light and dark, before calli
 
 ```bash
 npm ci
-npm run dev:demo     # sample data; sign-in details are written to .data/DEMO-CREDENTIALS.txt
-npm run dev:fresh    # empty install, to try the setup wizard (port 3200)
-npm run dev:real     # a real install connected to Google (port 3300)
+npm run dev          # starts empty, at the setup wizard (port 3000)
+npm run dev:real     # the real install, connected to Google (port 3300)
+npm run dev:fresh    # an empty install in a throwaway folder (port 3200)
 npm run typecheck && npm run lint && npm test && npm run build
 ```
 
-Phone app: <http://localhost:3000/m>. Node 22 or newer.
+Phone app: `/m`. Node 22 or newer.
+
+**There is no demo mode.** The app contains nothing that makes up people or records; keep it that way. Made-up data is for tests only and goes into a throwaway folder:
+
+```bash
+HL_TEST_DATA_DIR=.data-test npm run test:data        # refuses a folder that already holds records
+HL_STORAGE=local HL_LOCAL_DATA_DIR=.data-test HL_ALLOW_LOCAL_IN_PRODUCTION=1 npx next start -p 3100
+E2E_BASE_URL=http://127.0.0.1:3100 npx playwright test day smoke --project=desktop
+```
+
+`tests/e2e/first-day.spec.ts` needs the opposite: a server on an **empty** folder, and `E2E_SETUP_LINK` set to the path of the link that server printed.
 
 ## 12. Old code
 
@@ -141,22 +160,9 @@ mkdir -p /tmp/old && tar -xzf _legacy/hostel-loop-original-2026-12-26.tar.gz -C 
 
 Why it was replaced: [AUDIT.md](AUDIT.md).
 
-## 13. State on 30 Dec 2026
+## 13. State and next tasks
 
-**Working and tested with demo data:** sign-in, trusted devices, laundry in and out, parcels from gate to student, handover to staff, offline queue, profile and themes, staff, students, settings, reports, change log. 86 automated tests, types, lint and production build pass.
-
-**Not proven yet:** a real Google Sheets connection, a live camera, real phones, Safari and Firefox, and the end-to-end browser tests (`tests/e2e`, written but not run). The load test used simulated Google limits.
-
-### To do, in order
-
-- [ ] Connect a test Google account through the setup wizard (`npm run dev:real`) and repeat the main flows. On Google's consent page press **Publish app**, or access ends after 7 days.
-- [ ] Try camera, label reading and offline work on a real Android phone and an iPhone.
-- [ ] Have native speakers check the Kannada and Hindi. Some admin text is still English only.
-- [ ] Order the to-do list by urgency: `TODO(human)` in `lib/server/queries.ts`, left for the owner to decide.
-- [ ] Settle the open questions in DECISIONS.md, above all the official student list.
-- [ ] Decide what happens to test data at go-live. The default is to start clean.
-- [ ] Deploy to Cloud Run ([DEPLOY-CLOUD-RUN.md](DEPLOY-CLOUD-RUN.md)), set a budget alert, then the Play Store app ([PLAY-STORE.md](PLAY-STORE.md)).
-- [ ] n8n automation, **guided by the owner**. n8n must never write to the sheets directly; it calls the app or only reads. Messages to people outside the app need approval first.
+In [HANDOVER.md](HANDOVER.md): what is proven, what is not, how to start with real records, and the to-do list in order.
 
 ## 14. More detail
 

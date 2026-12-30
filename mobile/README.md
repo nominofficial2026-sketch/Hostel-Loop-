@@ -8,7 +8,7 @@ This folder is the **phone version of Hostel Loop**, for Gurukul hostel staff wh
 
 ```bash
 npm ci
-npm run dev:demo        # sample data; sign-in details in .data/DEMO-CREDENTIALS.txt
+npm run dev             # starts empty, at the setup wizard
 ```
 
 Open <http://localhost:3000/m> and make the window phone-sized, or use `npm run dev:lan` and open the printed address with `/m` at the end on a real phone.

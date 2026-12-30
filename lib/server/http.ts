@@ -2,6 +2,7 @@ import "server-only";
 import { NextResponse, type NextRequest } from "next/server";
 import { cookies } from "next/headers";
 import { AppError, toErrorBody } from "./errors";
+import { housekeepIfDue } from "./scheduler";
 import { getRuntime, type Runtime } from "./runtime";
 import { requireActor, type Actor } from "./auth/actor";
 import { cookieOptions, decodeSession, encodeSession, SESSION_COOKIE, type SessionPayload } from "./auth/session";
@@ -66,6 +67,7 @@ export function route(handler: Handler) {
       assertSameOrigin(req);
       const runtime = await getRuntime();
       const actor = await requireActor();
+      housekeepIfDue(runtime);
       const out = await handler({ req, actor, runtime });
       const res = out instanceof NextResponse ? out : json({ ok: true, data: out });
       await touchSession(req, res, runtime);

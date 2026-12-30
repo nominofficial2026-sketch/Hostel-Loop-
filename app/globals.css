@@ -300,6 +300,9 @@ select.hl-input {
 @media print {
   .hl-no-print { display: none !important; }
   body { background: #fff; color: #000; }
+  .hl-fade-up { animation: none !important; opacity: 1 !important; transform: none !important; }
+  .notice-sheet { max-width: none; border-radius: 0; padding: 0; }
+  .notice-sheet thead { display: table-header-group; } /* column names on every printed page */
 }
 
 /* ---------- Desktop: work screens use the whole window ---------- */
